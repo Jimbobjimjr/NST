@@ -389,7 +389,7 @@ textarea.backstage, .field.backstage textarea { border-style: dashed; }
 
 /* Full screen: the story beside the map */
 .fs-story, .fs-story-show { display: none; }
-.mapwrap.fs:not(.story-off) .fs-story { display: flex; flex-direction: column; position: absolute; top: 0; right: 0; bottom: 0; width: 360px; z-index: 8; background: var(--panel); color: var(--ink); border-left: 1px solid var(--line); }
+.mapwrap.fs:not(.story-off) .fs-story { display: flex; flex-direction: column; position: absolute; top: 0; right: 0; bottom: 0; width: var(--fsw); z-index: 8; background: var(--panel); color: var(--ink); border-left: 1px solid var(--line); }
 .mapwrap.fs.story-off .fs-story-show { display: block; position: absolute; right: 10px; bottom: 10px; z-index: 8; }
 .fs-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px 8px; border-bottom: 1px solid var(--line); }
 .fs-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px; }
@@ -399,9 +399,9 @@ textarea.backstage, .field.backstage textarea { border-style: dashed; }
 .fs-nav button { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--r); width: 40px; height: 36px; font-size: 15px; color: var(--ink); }
 .fs-nav button:disabled { opacity: .4; }
 .fs-nav .play { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-.mapwrap.fs:not(.story-off) > #map { width: calc(100% - 360px); }
-.mapwrap.fs:not(.story-off) > .map-ctrl { right: 370px; }
-.mapwrap.fs:not(.story-off) > .rview { right: 360px; }
+.mapwrap.fs:not(.story-off) > #map { width: calc(100% - var(--fsw)); }
+.mapwrap.fs:not(.story-off) > .map-ctrl { right: calc(var(--fsw) + 10px); }
+.mapwrap.fs:not(.story-off) > .rview { right: var(--fsw); }
 @media (max-width: 700px) {
   .mapwrap.fs:not(.story-off) .fs-story { top: auto; left: 0; width: auto; height: 40%; border-left: 0; border-top: 1px solid var(--line); }
   .mapwrap.fs:not(.story-off) > #map { width: 100%; height: 60%; }
@@ -473,6 +473,47 @@ body.saving .side .pane button, body.saving .pop button { opacity: .55; cursor: 
 .rv-bar .rv-layers label { margin-top: 4px; }
 @media (max-width: 700px) { .rv-menu { left: 0; right: auto; max-width: calc(100vw - 40px); } }
 @media (min-width: 1200px) { #tl-play[aria-label="Play the story"]::after { content: " Play the story"; font-size: 13px; font-weight: 500; } #tl-play[aria-label="Play the story"] { width: auto; padding: 0 12px; } }
+
+/* ---------- Full-screen story feed and immersive story ---------- */
+.mapwrap { --fsw: clamp(380px, 30vw, 580px); }
+.fs-head .lbl { font-size: 13px; }
+.fs-body { padding: 16px 22px; -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent 97%); mask-image: linear-gradient(to bottom, #000 72%, transparent 97%); }
+.fs-year { margin-bottom: 6px; font-size: 13px; }
+.fs-feed { display: flex; flex-direction: column; gap: 16px; }
+.fe { transition: opacity .6s; }
+.fe h3 { margin: 0 0 4px; font-family: var(--f-display); font-weight: 400; font-size: clamp(24px, 1.7vw, 32px); line-height: 1.15; }
+.fe .meta { color: var(--muted); font-size: 15px; }
+.fe p { font-size: clamp(18px, 1.15vw, 21px); line-height: 1.55; margin: 8px 0 0; }
+.fe.f0 { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.fe.f1 { opacity: .62; } .fe.f2 { opacity: .38; } .fe.f3 { opacity: .2; }
+.fe.f1 h3, .fe.f2 h3, .fe.f3 h3 { font-size: clamp(19px, 1.3vw, 24px); }
+.fe.f1 p, .fe.f2 p, .fe.f3 p { font-size: 16px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.fe.in { animation: fe-in .7s ease-out; }
+@keyframes fe-in { from { opacity: 0; transform: translateY(-18px); } to { opacity: 1; transform: none; } }
+.fs-nav { flex-wrap: wrap; }
+.imm-btn { width: auto !important; padding: 0 12px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.fs-nav .imm-btn { margin-left: auto; }
+.mapwrap.imm .fs-story, .mapwrap.imm .fs-story-show, .mapwrap.imm > .layers, .mapwrap.imm > .legend, .mapwrap.imm > .map-ctrl, .mapwrap.imm > .banner, .mapwrap.imm > .sync { display: none !important; }
+.mapwrap.imm > #map { width: 100% !important; height: 100% !important; }
+.imm-card { position: absolute; left: 28px; bottom: 92px; z-index: 9; width: min(640px, calc(100% - 56px)); max-height: 55%; overflow-y: auto; background: color-mix(in srgb, var(--panel) 94%, transparent); color: var(--ink); border: 1px solid var(--line); border-left: 5px solid var(--accent); border-radius: 12px; padding: 18px 22px; box-shadow: 0 10px 40px rgb(0 0 0 / .35); transition: opacity .45s, transform .45s; }
+.imm-card.out { opacity: 0; transform: translateY(12px); }
+.imm-card h2 { margin: 4px 0; font-family: var(--f-display); font-weight: 400; font-size: clamp(28px, 2.2vw, 40px); line-height: 1.1; }
+.imm-card .meta { color: var(--muted); font-size: 16px; }
+.imm-card p { margin: 10px 0 0; font-size: clamp(18px, 1.3vw, 22px); line-height: 1.55; }
+.imm-end { margin-top: 12px; font-weight: 700; color: var(--accent); }
+.imm-bar { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 9; display: flex; align-items: center; gap: 8px; background: color-mix(in srgb, var(--panel) 94%, transparent); border: 1px solid var(--line); border-radius: 999px; padding: 6px 10px; box-shadow: 0 6px 24px rgb(0 0 0 / .3); }
+.imm-bar button { background: var(--panel-2); border: 1px solid var(--line); border-radius: 999px; min-width: 44px; height: 40px; font-size: 16px; color: var(--ink); }
+.imm-bar button:disabled { opacity: .4; }
+.imm-bar .play { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.imm-bar #imm-count { white-space: nowrap; font-size: 14px; color: var(--muted); padding: 0 6px; font-variant-numeric: tabular-nums; }
+.imm-bar .imm-x { white-space: nowrap; padding: 0 14px; font-size: 14px; font-weight: 600; }
+@media (max-width: 700px) {
+  .imm-card { left: 10px; right: 10px; width: auto; bottom: 74px; max-height: 36%; padding: 12px 14px; }
+  .imm-card h2 { font-size: 22px; } .imm-card .meta { font-size: 13px; } .imm-card p { font-size: 15px; line-height: 1.45; }
+  .imm-bar { bottom: 12px; gap: 5px; padding: 5px 7px; }
+  .imm-bar button { min-width: 38px; height: 36px; }
+  .fe h3 { font-size: 21px; } .fe p { font-size: 15.5px; } .fe .meta { font-size: 13px; }
+}
 </style>
 </head>
 <body>
@@ -558,9 +599,18 @@ body.saving .side .pane button, body.saving .pop button { opacity: .55; cursor: 
         <button type="button" id="fs-play" class="play" aria-label="Play the story">▶</button>
         <button type="button" id="fs-next" aria-label="Next">▶︎|</button>
         <span class="small muted" id="fs-count"></span>
+        <button type="button" id="fs-imm" class="imm-btn" title="Watch the story full screen, the map moving to each event">⛶ Immersive</button>
       </div>
     </aside>
     <button type="button" class="btn big fs-story-show" id="fs-story-show">Show the story</button>
+    <div class="imm-card" id="imm-card" hidden aria-live="polite"></div>
+    <div class="imm-bar" id="imm-bar" hidden>
+      <button type="button" id="imm-prev" aria-label="Previous event">◀</button>
+      <button type="button" id="imm-play" class="play" aria-label="Pause">❚❚</button>
+      <button type="button" id="imm-next" aria-label="Next event">▶︎|</button>
+      <span id="imm-count"></span>
+      <button type="button" id="imm-exit" class="imm-x">Exit ✕</button>
+    </div>
     <div class="tooltip" id="tip" hidden></div>
   </div>
 
@@ -571,6 +621,7 @@ body.saving .side .pane button, body.saving .pop button { opacity: .55; cursor: 
       <button type="button" id="tl-prev" aria-label="Previous event">◀</button>
       <button type="button" id="tl-play" class="play" aria-label="Play the story">▶</button>
       <button type="button" id="tl-next" aria-label="Next event">▶︎|</button>
+      <button type="button" id="tl-imm" class="imm-btn" title="Watch the story full screen, the map moving to each event">⛶ Immersive</button>
     </div>
     <div class="tl-track">
       <label class="lbl" for="scrub" style="position:absolute;left:-9999px">Story year</label>
@@ -2881,6 +2932,8 @@ async function saveSetting(key, value, done) {
    Only the narrative (year, title, when, chapter and summary), which is what players come for.
    On the whole map it follows the whole story; in a region it follows that region's own beats. */
 S.fsStoryOff = false; try { S.fsStoryOff = localStorage.getItem("alwm.fsStory") === "off"; } catch (e) {}
+const FS_FEED = 4;
+let fsLast = null;
 function renderFsStory() {
   const box = $("fs-now"); if (!box) return;
   const region = RV.id && R[RV.id] ? R[RV.id] : null;
@@ -2888,12 +2941,17 @@ function renderFsStory() {
   const at = steps ? steps.filter(i => i <= S.idx).pop() : S.idx;
   const ev = at != null ? EV[at] : null;
   $("fs-label").textContent = region ? `${region.name}'s story` : "The story";
-  if (!ev) box.innerHTML = `<p class="muted">${region ? "Nothing has happened here yet." : "No story events yet."}</p>`;
+  if (!ev) { box.innerHTML = `<p class="muted">${region ? "Nothing has happened here yet." : "No story events yet."}</p>`; fsLast = null; }
   else {
-    const ch = ev.chapter && R[ev.chapter] ? R[ev.chapter].name : "National";
-    box.innerHTML = `<div class="lbl">${esc(turnName(turnKey(ev)))}</div><h3>${esc(ev.title || "Untitled event")}</h3>
-      <div class="meta small muted">${esc(ev.when || "")}${ev.when ? " · " : ""}${esc(ch)}${ev.example ? ` <span class="pill ex">Demo</span>` : ""}</div>${ev.summary ? `<p>${esc(ev.summary)}</p>` : ""}`;
-    box.scrollTop = 0;
+    // A running feed: the newest entry on top, earlier ones in this Year pushed down and fading out.
+    const tk = turnKey(ev), pool = (steps || EV.map((_, i) => i)).filter(i => i <= at && turnKey(EV[i]) === tk);
+    const list = pool.slice(-FS_FEED).reverse();
+    const isNew = fsLast != null && at > fsLast && turnKey(EV[fsLast]) === tk;
+    box.innerHTML = `<div class="lbl fs-year">${esc(turnName(tk))}</div><div class="fs-feed">${list.map((i, k) => {
+      const e = EV[i], ch = e.chapter && R[e.chapter] ? R[e.chapter].name : "National";
+      return `<article class="fe f${k}${k === 0 && isNew ? " in" : ""}"><h3>${esc(e.title || "Untitled event")}</h3><div class="meta">${esc(e.when || "")}${e.when ? " · " : ""}${esc(ch)}${e.example ? ` <span class="pill ex">Demo</span>` : ""}</div>${e.summary ? `<p>${esc(e.summary)}</p>` : ""}</article>`;
+    }).join("")}</div>`;
+    box.scrollTop = 0; fsLast = at;
   }
   if (steps) {
     const prev = steps.filter(i => i < S.idx).pop(), next = steps.find(i => i > S.idx);
@@ -2914,12 +2972,86 @@ function fsStep(d) {
 $("fs-prev").onclick = () => fsStep(-1);
 $("fs-next").onclick = () => fsStep(1);
 $("fs-play").onclick = () => { S.playing ? stop() : play(); renderFsStory(); };
+/* ---------- Immersive story: the map fills the screen and glides to each event in turn ---------- */
+const IMM = { on: false, playing: false, timer: null, ownFS: false, i: 0 };
+/* The view for one event: the regions it touches (including where an advance came from), at about half the
+   whole map, so arrows from neighbouring regions stay in frame. National events with no region show everything. */
+function immView(ev) {
+  const ids = new Set();
+  if (ev.chapter && R[ev.chapter]) ids.add(ev.chapter);
+  for (const c of ev.changes || []) for (const k of ["region", "to", "from", "a"]) if (typeof c[k] === "string" && R[c[k]]) ids.add(c[k]);
+  const box = svg.getBoundingClientRect(), ar = box.width ? box.height / box.width : H / W;
+  const fullW = Math.max(W, H / ar);
+  if (!ids.size) return { x: (W - fullW) / 2, y: (H - fullW * ar) / 2, w: fullW, h: fullW * ar };
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  ids.forEach(id => { const [x, y] = posOf(id); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); });
+  let w = Math.max(fullW / 2, x1 - x0 + 320, (y1 - y0 + 320) / ar); w = Math.min(w, fullW);
+  const h = w * ar, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  // Sit the event a little above centre, clear of the caption card at the bottom.
+  return { x: cx - w / 2, y: cy - h * .4, w, h };
+}
+function immCard(ev, i) {
+  const ch = ev.chapter && R[ev.chapter] ? R[ev.chapter].name : "National";
+  const last = i >= EV.length - 1;
+  $("imm-card").innerHTML = `<div class="lbl">${esc(turnName(turnKey(ev)))}</div><h2>${esc(ev.title || "Untitled event")}</h2><div class="meta">${esc(ev.when || "")}${ev.when ? " · " : ""}${esc(ch)}</div>${ev.summary ? `<p>${esc(ev.summary)}</p>` : ""}${last && !IMM.playing ? `<div class="imm-end">That's the story so far.</div>` : ""}`;
+  $("imm-card").classList.remove("out");
+  $("imm-count").textContent = `${i + 1} of ${EV.length}`;
+  $("imm-prev").disabled = i <= 0; $("imm-next").disabled = last;
+  $("imm-play").textContent = IMM.playing ? "❚❚" : last ? "↻" : "▶";
+  $("imm-play").setAttribute("aria-label", IMM.playing ? "Pause" : last ? "Watch again" : "Play");
+}
+function immShow(i) {
+  i = Math.max(0, Math.min(EV.length - 1, i)); IMM.i = i;
+  clearTimeout(IMM.timer);
+  const ev = EV[i], target = immView(ev);
+  $("imm-card").classList.add("out");
+  const done = () => {
+    if (!IMM.on || IMM.i !== i) return;
+    goTo(i, true);
+    if (IMM.playing && i >= EV.length - 1) IMM.playing = false;
+    immCard(ev, i);
+    if (IMM.playing) IMM.timer = setTimeout(() => immShow(i + 1), 5500 + Math.min(9000, (ev.summary || "").length * 45));
+  };
+  if (reduced) { S.vb = target; applyVB(); done(); } else animateVB(target, 1500, done);
+}
+function immEnter() {
+  if (!EV.length || IMM.on) return;
+  if (S.draft && S.draft.changes.length) { toast("Finish or discard the draft to watch the story"); return; }
+  stop(); S.draft = null; tip.hidden = true; showTips(-1);
+  if (RV.id) { RV.back = null; closeRegion(); }
+  const w = $("mapwrap");
+  IMM.on = true; IMM.playing = true; IMM.ownFS = !w.classList.contains("fs");
+  if (IMM.ownFS) toggleFS();
+  w.classList.add("imm"); $("imm-card").hidden = false; $("imm-bar").hidden = false;
+  // From the start of the Year being viewed, or from where the person stepped back to.
+  const t = TURNS[turnIndexOf(S.idx)];
+  const start = S.idx >= EV.length - 1 && t ? t.first : S.idx;
+  requestAnimationFrame(() => immShow(start));
+}
+function immExit() {
+  if (!IMM.on) return;
+  IMM.on = false; IMM.playing = false; clearTimeout(IMM.timer);
+  const w = $("mapwrap"); w.classList.remove("imm"); $("imm-card").hidden = true; $("imm-bar").hidden = true;
+  if (IMM.ownFS && w.classList.contains("fs")) toggleFS();
+  S.vb = { x: 0, y: 0, w: W, h: H }; applyVB(); renderChrome();
+}
+function immToggle() {
+  if (IMM.playing) { IMM.playing = false; clearTimeout(IMM.timer); immCard(EV[IMM.i], IMM.i); return; }
+  IMM.playing = true;
+  if (IMM.i >= EV.length - 1) { const t = TURNS[turnIndexOf(IMM.i)]; immShow(t ? t.first : 0); }
+  else immShow(IMM.i + 1);
+}
+function immStep(d) { IMM.playing = false; immShow(IMM.i + d); }
+$("tl-imm").onclick = immEnter; $("fs-imm").onclick = immEnter;
+$("imm-exit").onclick = immExit; $("imm-play").onclick = immToggle;
+$("imm-prev").onclick = () => immStep(-1); $("imm-next").onclick = () => immStep(1);
 function setFsStory(off) { S.fsStoryOff = off; try { localStorage.setItem("alwm.fsStory", off ? "off" : "on"); } catch (e) {} $("mapwrap").classList.toggle("story-off", off); }
 $("fs-story-hide").onclick = () => setFsStory(true);
 $("fs-story-show").onclick = () => setFsStory(false);
 
 /* ---------- Full screen ---------- */
 function setFS(on) {
+  if (!on && IMM.on) { IMM.ownFS = false; immExit(); }
   $("mapwrap").classList.toggle("fs", on);
   $("mapwrap").classList.toggle("story-off", S.fsStoryOff); renderFsStory();
   document.body.classList.toggle("fs-on", on);
@@ -3100,6 +3232,13 @@ async function doSignIn() {
 }
 document.addEventListener("keydown", e => {
   if (e.key === "Enter" && e.target.id === "code-in") { doSignIn(); return; }
+  if (IMM.on) {
+    if (e.key === "Escape") { immExit(); return; }
+    if (e.key === " ") { e.preventDefault(); immToggle(); return; }
+    if (e.key === "ArrowRight") { immStep(1); return; }
+    if (e.key === "ArrowLeft") { immStep(-1); return; }
+    return;
+  }
   if (e.key === "Escape") {
     if (!$("pop").hidden) { $("pop").hidden = true; return; }
     if (S.placing) { S.placing = null; renderRegionView({ fresh: false }); return; }
