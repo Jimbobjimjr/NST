@@ -3010,7 +3010,7 @@ function immShow(i) {
     goTo(i, true);
     if (IMM.playing && i >= EV.length - 1) IMM.playing = false;
     immCard(ev, i);
-    if (IMM.playing) IMM.timer = setTimeout(() => immShow(i + 1), 5500 + Math.min(9000, (ev.summary || "").length * 45));
+    if (IMM.playing) IMM.timer = setTimeout(() => immShow(i + 1), 2750 + Math.min(4500, (ev.summary || "").length * 22));
   };
   if (reduced) { S.vb = target; applyVB(); done(); } else animateVB(target, 1500, done);
 }
