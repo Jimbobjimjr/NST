@@ -48,10 +48,11 @@ const STATUSES = { holding: "Holding", threatened: "Threatened", besieged: "Besi
 const VIS = { public: "Players", story: "Story team", nst: "NST Team only" };
 const VIS_RANK = { public: 0, story: 1, nst: 2 };
 const ROLES = { viewer: { name: "Viewer", max: "public" }, story: { name: "Story team", max: "story" }, rep: { name: "NST Rep", max: "nst" }, nst: { name: "NST Team", max: "nst" }, lead: { name: "NST Lead", max: "nst" } };
-/* Pinpoints: story moments and points of interest placed on a region's map. */
+/* Key events: story moments and points of interest placed on a region's map. */
 const MARKS = {
   pin: { name: "Point of interest", glyph: "●" }, star: { name: "Story moment", glyph: "★" }, flag: { name: "Camp or rally point", glyph: "⚑" },
   battle: { name: "Battle", glyph: "⚔\uFE0E" }, danger: { name: "Danger", glyph: "!" }, mystery: { name: "Mystery", glyph: "?" }, loss: { name: "Death or loss", glyph: "✝" },
+  works: { name: "Works", glyph: "⚒\uFE0E" },
 };
 const NOTICE_TEXT = "This map is still being updated. Places and positions may change.";
 
@@ -243,7 +244,7 @@ const turnName = key => turnLabel(key) || `Year ${turnNo(key)}`; // The NST Lead
 let TURNS = [];
 function turnIndexOf(i) { const t = TURNS.findIndex(x => i >= x.first && i <= x.last); return t < 0 ? TURNS.length - 1 : t; }
 const curTurn = () => TURNS[turnIndexOf(S.idx)];
-function blankRegion() { return { p: {}, base: {}, at: {}, threats: {}, marks: {}, status: null, note: "" }; }
+function blankRegion() { return { p: {}, base: {}, at: {}, threats: {}, marks: {}, status: null, note: "", siteStatus: {} }; }
 function blankState() { const s = {}; REGIONS.forEach(r => s[r.id] = blankRegion()); return s; }
 function cloneState(s) {
   const o = {};
@@ -252,7 +253,8 @@ function cloneState(s) {
     for (const x in r.at) at[x] = { ...r.at[x] };
     for (const t in r.threats) th[t] = { ...r.threats[t] };
     for (const m in r.marks) mk[m] = { ...r.marks[m] };
-    o[k] = { p: { ...r.p }, base: { ...r.base }, at, threats: th, marks: mk, status: r.status, note: r.note };
+    const ss = {}; for (const x in r.siteStatus || {}) ss[x] = { ...r.siteStatus[x] };
+    o[k] = { p: { ...r.p }, base: { ...r.base }, at, threats: th, marks: mk, status: r.status, note: r.note, siteStatus: ss };
   }
   return o;
 }
@@ -264,7 +266,7 @@ function clearEvil(r, k, site) {
 }
 function findThreat(s, tid) { for (const id in s) if (s[id].threats[tid]) return id; return null; }
 function findMark(s, mid) { for (const id in s) if (s[id].marks[mid]) return id; return null; }
-const markName = m => m.label || MARKS[m.icon]?.name || "Pinpoint";
+const markName = m => m.label || MARKS[m.icon]?.name || "Key event";
 function threatName(t) { return t.name || (t.kind === "lesser" ? LESSER[t.group]?.name : OTHER[t.group]) || "Unnamed threat"; }
 function threatKind(t) { return t.kind === "lesser" ? "Lesser Evil" + (t.name && LESSER[t.group] && t.name !== LESSER[t.group].name ? " · " + LESSER[t.group].name : "") : "Other threat · " + (OTHER[t.group] || "Unknown"); }
 function applyEvent(prev, ev) {
@@ -285,7 +287,10 @@ function applyEvent(prev, ev) {
       if (c.toSite) (b.at[c.toSite] ||= {})[c.evil] = t; else b.base[c.evil] = t;
       recalc(a); recalc(b);
     } else if (c.type === "status" && s[c.region]) {
-      s[c.region].status = c.status && c.status !== "none" ? c.status : null; s[c.region].note = c.note || "";
+      // A condition can sit on one place (the city besieged, a village fallen) or on the whole region.
+      const v = c.status && c.status !== "none" ? c.status : null;
+      if (c.site) { if (v) s[c.region].siteStatus[c.site] = { status: v, note: c.note || "" }; else delete s[c.region].siteStatus[c.site]; }
+      else { s[c.region].status = v; s[c.region].note = c.note || ""; }
     } else if (c.type === "threat" && c.tid) {
       const was = findThreat(s, c.tid), old = was ? s[was].threats[c.tid] : null;
       if (was) delete s[was].threats[c.tid];
@@ -298,15 +303,16 @@ function applyEvent(prev, ev) {
       if (was) delete s[was].marks[c.mid];
       if (c.remove) continue;
       const reg = s[c.region] ? c.region : was; if (!reg) continue;
-      // A pinpoint sits at a site, at a spot on the region's map (x, y as fractions), or region-wide.
+      // A key event sits at a site, at a spot on the region's map (x, y as fractions), or region-wide.
       const placed = !!c.site || c.x != null || !!c.wide, keepOld = !placed && reg === was && old;
       s[reg].marks[c.mid] = { mid: c.mid, icon: MARKS[c.icon] ? c.icon : old?.icon || "pin", label: c.label ?? old?.label ?? "", note: c.note ?? old?.note ?? "", backstage: c.backstage ?? old?.backstage ?? "", until: c.until ?? old?.until ?? "",
+        progress: c.progress ?? old?.progress ?? "", stage: c.stage ?? old?.stage ?? "",
         site: placed ? c.site || "" : keepOld ? old.site : "", x: placed ? (c.site ? null : +c.x) : keepOld ? old.x : null, y: placed ? (c.site ? null : +c.y) : keepOld ? old.y : null };
     }
   }
   return s;
 }
-/* Threats and pinpoints set to fade after a year leave quietly once the story reaches a later year. */
+/* Threats and key events set to fade after a year leave quietly once the story reaches a later year. */
 const expired = x => x.until !== "" && x.until != null && !isNaN(+x.until);
 function expireBefore(s, key) {
   let out = s;
@@ -360,16 +366,31 @@ const DANGER = [
   { name: "Perilous", color: "var(--peril)", feel: "Travel is unsafe after dark. Supplies run short and the wardens are calling for help." },
   { name: "Dire", color: "var(--bad)", feel: "The region is fighting to survive. Few roads in or out are safe." },
 ];
+/* Brett's scale: tier 1 Uneasy, tiers 2 and 3 Dangerous, tier 4 Perilous, tier 5 Dire. */
+const TIER_DANGER = [0, 1, 2, 2, 3, 4];
+const DANGER_CAUSE = ["No threat on the map here", "A rumour (tier 1), or the region is threatened", "A pocket problem (tier 2) or an incursion (tier 3)", "A campaign (tier 4)", "A national event (tier 5), or the region has fallen"];
+/* All five levels with what they feel like and what usually causes them. */
+function dangerKey() {
+  return `<div class="dkeylist">${DANGER.map((x, i) => `<div class="dk"><i style="background:${x.color}"></i><div><b>${x.name}.</b> ${esc(x.feel)}<br><span class="muted">${DANGER_CAUSE[i]}</span></div></div>`).join("")}<div class="small muted">Three threats at once, or a siege, push it up a level. A recent liberation eases it.</div></div>`;
+}
+/* The main town's own place on its region map: the first built-in place. */
+const mainSiteOf = id => BUILTIN_SITES[id]?.[0] || null;
+const mainCond = (st, id) => { const m = mainSiteOf(id); return m ? st[id].siteStatus?.[m.id]?.status || null : null; };
 function dangerOf(st, id) {
   const here = st[id], why = [];
   let top = 0;
   for (const k of EVIL_ORDER) if (here.p[k]) { top = Math.max(top, here.p[k]); why.push(`${EVILS[k].short} at tier ${here.p[k]}`); }
   for (const t of Object.values(here.threats)) { top = Math.max(top, t.tier); why.push(`${threatName(t)} at tier ${t.tier}`); }
-  let lv = Math.min(4, top);
+  let lv = TIER_DANGER[Math.min(5, top)];
   if (why.length >= 3 && lv < 4) { lv++; why.push(`${why.length} threats at once`); }
   if (here.status === "threatened") { lv = Math.max(lv, 1); why.push("region threatened"); }
   if (here.status === "besieged") { lv = Math.min(4, Math.max(lv + 1, 2)); why.push("region besieged"); }
   if (here.status === "fallen") { lv = 4; why.push("region fallen"); }
+  // Conditions on single places: a besieged place counts like a besieged region (once), a fallen place makes it at least Dangerous.
+  const ss = Object.entries(here.siteStatus || {}), named = st => ss.filter(([, v]) => v.status === st).map(([sid]) => siteName(id, sid));
+  const bes = named("besieged"), fal = named("fallen");
+  if (bes.length && here.status !== "besieged" && here.status !== "fallen") { lv = Math.min(4, Math.max(lv + 1, 2)); why.push(bes.join(", ") + " besieged"); }
+  if (fal.length) { lv = Math.max(lv, 2); why.push(fal.join(", ") + " fallen"); }
   if (here.status === "liberated" && lv > 0) { lv--; why.push("recently liberated"); }
   // A level set by the NST Team describes the story now, so it only applies at the latest step.
   const o = S.settings.danger?.[id], latest = !(S.draft && S.draft.changes.length) && S.idx >= EV.length - 1;
@@ -378,7 +399,7 @@ function dangerOf(st, id) {
 }
 const dangerShown = () => $("ly-danger").checked;
 function dangerPill(d) { return `<span class="pill danger" style="--dc:${DANGER[d.lv].color}">${DANGER[d.lv].name}</span>`; }
-function dangerGauge(lv) { return `<div class="dgauge" aria-hidden="true">${DANGER.map((x, i) => `<span style="background:${x.color};opacity:${i <= lv ? 1 : .2}"></span>`).join("")}</div>`; }
+function dangerGauge(lv) { return `<div class="dgauge" aria-hidden="true">${DANGER.map((x, i) => `<span title="${x.name}: ${esc(x.feel)}" style="background:${x.color};opacity:${i <= lv ? 1 : .2}"></span>`).join("")}</div>`; }
 function paintDanger(st) {
   G.cities.querySelectorAll(".citygrp").forEach(g => {
     const ring = g.querySelector(".city-ring"); if (!ring) return;
@@ -430,6 +451,7 @@ function buildMapSkeleton() {
   G.seaTint = el("g", { "clip-path": "url(#clip-water)" }, G.root);
   G.tint = el("g", { "clip-path": "url(#clip-land)" }, G.root);
   G.coast = el("path", { d: LAND_D, class: "coast", "pointer-events": "none" }, G.root);
+  G.focus = el("g", { "pointer-events": "none" }, G.root);
   G.routes = el("g", { "pointer-events": "none" }, G.root);
   G.trails = el("g", { "pointer-events": "none" }, G.root);
   G.arrows = el("g", { "pointer-events": "none" }, G.root);
@@ -464,8 +486,9 @@ function siegePattern(defs, id, size) {
   return p;
 }
 function statusFill(status, d, parent) {
-  if (status === "fallen") el("path", { d, class: "blackout", "pointer-events": "none" }, parent);
-  else if (status === "besieged") el("path", { d, fill: "url(#hatch-siege)", "pointer-events": "none" }, parent);
+  if (status === "fallen") return el("path", { d, class: "blackout", "pointer-events": "none" }, parent);
+  if (status === "besieged") return el("path", { d, fill: "url(#hatch-siege)", "pointer-events": "none" }, parent);
+  return null;
 }
 const cellOf = id => [...VOR.land, ...VOR.outer, ...VOR.sea].find(c => c.id === id);
 function drawTerritories() {
@@ -500,6 +523,7 @@ function placeLabel(r, st) {
   if (here.status) bits.push(STATUSES[here.status]);
   for (const k of EVIL_ORDER) if (here.p[k]) bits.push(`${EVILS[k].short} tier ${here.p[k]}`);
   for (const t of Object.values(here.threats)) bits.push(`${threatName(t)} tier ${t.tier}`);
+  for (const [sid, v] of Object.entries(here.siteStatus || {})) bits.push(`${siteName(r.id, sid)} ${STATUSES[v.status].toLowerCase()}`);
   return bits.join(", ");
 }
 /* Beyond the borders the name sits under the point, so tokens there go in a row above it: the realm's own evil in the middle. */
@@ -579,19 +603,25 @@ function drawOverlays(opts = {}) {
       const top = keys[0];
       const dim = S.focus && S.focus !== top;
       el("path", { d: polyD(c.poly), fill: `var(--${top})`, "fill-opacity": dim ? .03 : Math.min(.42, .07 * p[top] + .04), "pointer-events": "none" }, parent);
+      // Blue on blue doesn't show, so threats at sea are hatched as well.
+      if (R[c.id].kind === "sea") el("path", { d: polyD(c.poly), fill: `url(#hatch-${top})`, "pointer-events": "none", opacity: dim ? .15 : 1 }, parent);
       if (keys.length > 1) el("path", { d: polyD(c.poly), fill: `url(#hatch-${keys[1]})`, "pointer-events": "none", opacity: dim ? .2 : 1 }, parent);
     });
   }
   // fallen and besieged regions show even with threat shading off
-  [...VOR.land, ...VOR.outer, ...VOR.sea].forEach(c => statusFill(st[c.id].status, polyD(c.poly), tintLayer(c.id)));
+  const fade = S.focus ? .25 : 1;
+  [...VOR.land, ...VOR.outer, ...VOR.sea].forEach(c => { const f = statusFill(st[c.id].status, polyD(c.poly), tintLayer(c.id)); if (f) f.style.opacity = fade; });
+  drawFocus(st);
   // status rings
   G.status.innerHTML = "";
   REGIONS.forEach(r => {
-    const s = st[r.id].status; if (!s || s === "holding") return;
+    const s = st[r.id].status || mainCond(st, r.id); if (!s || s === "holding") return;
     const [x, y] = posOf(r.id);
     const col = s === "threatened" ? "var(--warn)" : s === "besieged" ? "var(--bad)" : s === "liberated" ? "var(--ok)" : "var(--muted)";
     el("circle", { class: "status-ring", cx: x, cy: y, r: 23 * ZS, stroke: col, "stroke-dasharray": s === "threatened" ? "4 3" : null }, G.status);
   });
+  G.status.style.opacity = fade; G.routes.style.opacity = S.focus ? .4 : "";
+  setBanner();
   // trails (earlier moves up to current step)
   G.trails.innerHTML = "";
   if ($("ly-trails").checked) {
@@ -633,18 +663,16 @@ function drawOverlays(opts = {}) {
     });
     if (list.length > 4) { const t = el("text", { class: "mlabel feat", transform: at(x - (38 + 4 * 27) * ZS, y + 36 * ZS), "text-anchor": "middle" }, G.threats); t.textContent = "+" + (list.length - 4); }
   });
-  // pinpoints: a row of small pins above the town
+  // key events: one pin by the town with a count; the region map shows where each one is
   G.marks.innerHTML = "";
   if (marksShown()) REGIONS.forEach(r => {
-    const list = Object.values(st[r.id].marks);
+    const list = Object.values(st[r.id].marks); if (!list.length) return;
     const [x, y] = posOf(r.id);
-    list.slice(0, 3).forEach((m, i) => {
-      const g = pinEl(m, G.marks, 9);
-      g.setAttribute("transform", at(x - (34 + i * 22) * ZS, y - 16 * ZS));
-      g.dataset.region = r.id;
-      if (fresh && !reduced && !findMark(prev, m.mid)) g.classList.add("new");
-    });
-    if (list.length > 3) { const t = el("text", { class: "mlabel feat", transform: at(x - (34 + 3 * 22) * ZS, y - 22 * ZS), "text-anchor": "middle" }, G.marks); t.textContent = "+" + (list.length - 3); }
+    const g = pinEl({ mid: "", icon: "pin" }, G.marks, 13);
+    g.classList.add("mkb"); g.querySelector("text").textContent = list.length;
+    g.setAttribute("transform", at(x - 34 * ZS, y - 16 * ZS));
+    g.dataset.region = r.id;
+    if (fresh && !reduced && list.some(m => !findMark(prev, m.mid))) g.classList.add("new");
   });
   // tokens
   G.tokens.innerHTML = "";
@@ -659,6 +687,7 @@ function drawOverlays(opts = {}) {
       g.dataset.region = r.id;
       if (hiddenTok.has(key)) g.style.opacity = 0;
       if (S.focus && S.focus !== k) g.classList.add("dim");
+      if (S.focus === k) { g.setAttribute("transform", at(x, y) + " scale(1.25)"); g.classList.add("foc"); }
       const before = prev[r.id]?.p[k] || 0;
       if (fresh && !before && !reduced) g.classList.add("new");
       else if (fresh && p[k] > before) g.classList.add("rise");
@@ -666,6 +695,22 @@ function drawOverlays(opts = {}) {
   });
 }
 function findThreatIn(st, tid) { return !!findThreat(st, tid); }
+/* Focus on one evil: a veil over everything else, and its regions outlined in its colour. */
+function drawFocus(st) {
+  G.focus.innerHTML = "";
+  const k = S.focus; if (!k || S.hidden.has(k)) return;
+  const cells = [...VOR.land, ...VOR.outer, ...VOR.sea].filter(c => st[c.id].p[k]);
+  const big = { x: -3000, y: -3000, width: W + 6000, height: H + 6000 };
+  const m = el("mask", { id: "focus-mask", maskUnits: "userSpaceOnUse", ...big }, el("defs", {}, G.focus));
+  el("rect", { ...big, fill: "white" }, m);
+  cells.forEach(c => el("path", { d: polyD(c.poly), fill: "black", "clip-path": clipOf(c.id) }, m));
+  el("rect", { ...big, class: "veil", mask: "url(#focus-mask)" }, G.focus);
+  cells.forEach(c => {
+    const g = el("g", { "clip-path": clipOf(c.id) }, G.focus), d = polyD(c.poly);
+    el("path", { d, fill: "none", stroke: "var(--label-halo)", "stroke-width": 7 }, g);
+    el("path", { d, fill: "none", stroke: `var(--${k})`, "stroke-width": 4 }, g);
+  });
+}
 function swords(parent, r) {
   const sw = el("g", { class: "swords", transform: r === 14 ? null : `scale(${r / 14})` }, parent);
   el("circle", { r: 14 }, sw);
@@ -694,10 +739,7 @@ function redraw(opts) { drawOverlays(opts); renderRegionView(opts); }
 function renderMap(opts) {
   drawTerritories(); drawRoutes(); drawCities(); drawOverlays(opts); renderRegionView(opts);
   svg.classList.toggle("layout-mode", S.layoutMode);
-  const bn = $("banner");
-  if (S.layoutMode) { bn.hidden = false; bn.textContent = "Drag places to reposition them"; }
-  else if (S.draft && S.draft.changes.length) { bn.hidden = false; bn.textContent = "Previewing your draft event"; }
-  else bn.hidden = true;
+  setBanner();
 }
 function stepTurn(d) { if (EV.length) goTo(S.idx + d, d > 0); }
 function goTo(i, animate) {

@@ -62,6 +62,9 @@ function tabBadges() {
   set("tab-requests", "Requests", waiting, `${waiting} waiting for a decision`);
   $("tab-requests").hidden = !showRequests();
   $("tab-recap").hidden = !showRecap();
+  // Dispatches aren't in use yet: players only see the tab once there is something to read.
+  $("tab-dispatches").hidden = !S.dispatches.length && S.layer === "public";
+  if (S.tab === "dispatches" && $("tab-dispatches").hidden) S.tab = "threats";
   if ((S.tab === "requests" && !showRequests()) || (S.tab === "recap" && !showRecap())) S.tab = "threats";
 }
 

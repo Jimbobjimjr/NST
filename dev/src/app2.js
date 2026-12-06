@@ -4,7 +4,7 @@ const tip = $("tip");
 function presenceList(st, id) {
   const p = st[id].p; const keys = EVIL_ORDER.filter(k => p[k]);
   const th = Object.values(st[id].threats);
-  if (!keys.length && !th.length) return `<div class="muted small">No threats here.</div>`;
+  if (!keys.length && !th.length) return `<div class="muted small">No threats recorded here.</div>`;
   return keys.map(k => `<div style="display:flex;gap:6px;align-items:center">${swatch(k, 14)}<span><b style="font-weight:500">${EVILS[k].short}</b> · tier ${p[k]} ${esc(TIERS[p[k]].name)}</span></div>`).join("") +
     th.map(t => `<div style="display:flex;gap:6px;align-items:center">${thrSwatch(t, 14)}<span><b style="font-weight:500">${esc(threatName(t))}</b> · tier ${t.tier}${t.site ? " · " + esc(siteName(id, t.site)) : ""}</span></div>`).join("");
 }
@@ -32,7 +32,32 @@ function regionTip(id) {
   const note = S.notes[id]?.public;
   const danger = r.kind === "chapter" ? " " + dangerPill(dangerOf(st, id)) : "";
   const nx = r.kind === "chapter" ? nextEventFor(id) : null;
-  return `<h4>${esc(r.name)}</h4><div class="sub">${esc(r.kind === "chapter" ? "Chapter · " + r.band : r.band)}${status}${danger}</div><div>${esc(note || r.blurb)}</div><div class="pres">${presenceList(st, id)}${marks.map(m => `<div style="display:flex;gap:6px;align-items:center">${pinSwatch(m, 14)}<span>${esc(markName(m))}</span></div>`).join("")}</div>${here.note ? `<div class="muted small" style="margin-top:6px">${esc(here.note)}</div>` : ""}${nx ? `<div class="small" style="margin-top:6px"><b>Next event:</b> ${esc(shortDate(nx.date))}, ${esc(nx.name)}</div>` : ""}<div class="muted small" style="margin-top:6px">Click for the record. Double-click to zoom into the region.</div>`;
+  const news = r.kind !== "chapter" ? roadNews(st, id) : "";
+  const conds = condLine(st, id);
+  return `<h4>${esc(r.name)}</h4><div class="sub">${esc(r.kind === "chapter" ? "Chapter · " + r.band : r.band)}${status}${danger}</div><div>${esc(note || r.blurb)}</div><div class="pres">${presenceList(st, id)}${marks.length ? `<div style="display:flex;gap:6px;align-items:center">${pinSwatch({ icon: "pin" }, 14)}<span>${marks.length} key event${marks.length === 1 ? "" : "s"}: ${esc(marks.slice(0, 3).map(markName).join(", "))}${marks.length > 3 ? "…" : ""}</span></div>` : ""}</div>${conds ? `<div class="small" style="margin-top:6px">${esc(conds)}</div>` : ""}${news ? `<div class="small" style="margin-top:6px">${esc(news)}</div>` : ""}${here.note ? `<div class="muted small" style="margin-top:6px">${esc(here.note)}</div>` : ""}${nx ? `<div class="small" style="margin-top:6px"><b>Next event:</b> ${esc(shortDate(nx.date))}, ${esc(nx.name)}</div>` : ""}<div class="muted small" style="margin-top:6px">${coarse() ? "Tap for the record and an Open map button. Double-tap opens its map." : "Click for the record. Double-click to open its map."}</div>`;
+}
+const coarse = () => matchMedia("(pointer: coarse)").matches;
+/* For roads, fronts and seas: say when a town they lead to has fallen or is under siege. Worked out from the map. */
+function roadNews(st, id) {
+  const r = R[id], near = [...ROADS, ...LANES].filter(p => p.includes(id)).map(p => p[0] === id ? p[1] : p[0]).filter(x => R[x]?.kind === "chapter");
+  const lead = r.kind === "sea" ? "These waters reach" : r.kind === "realm" ? "This front borders" : "This road runs through";
+  return near.map(x => { const s = st[x].status || mainCond(st, x); return s === "fallen" ? `${lead} ${R[x].name}, which has fallen.` : s === "besieged" ? `${lead} ${R[x].name}, which is under siege.` : ""; }).filter(Boolean).join(" ");
+}
+/* "Besieged: Sudenburg. Fallen: Krovidan, Zarnos." from conditions set on single places. */
+function condLine(st, id) {
+  const by = {}; for (const [sid, v] of Object.entries(st[id].siteStatus || {})) (by[v.status] ||= []).push(siteName(id, sid));
+  return Object.keys(STATUSES).filter(k => by[k]).map(k => `${STATUSES[k]}: ${by[k].join(", ")}.`).join(" ");
+}
+/* Works in progress: a bar for a key event of kind Works. */
+function worksBar(m) {
+  if (m.icon !== "works" || (m.progress === "" || m.progress == null) && !m.stage) return "";
+  const pc = Math.max(0, Math.min(100, Math.round(+m.progress || 0)));
+  return `<div class="works">${m.progress !== "" && m.progress != null ? `<span class="wbar" aria-hidden="true"><i style="width:${pc}%"></i></span><b>${pc}%</b>` : ""}${m.stage ? ` <span>${esc(m.stage)}</span>` : ""}</div>`;
+}
+/* The pin by a town on the whole map: every key event there, by name. */
+function marksTip(id) {
+  const list = Object.values(currentState()[id].marks).sort((a, b) => (b.icon === "works") - (a.icon === "works"));
+  return `<h4>Key events in ${esc(R[id].name)}</h4><div class="pres">${list.map(m => `<div style="display:flex;gap:6px;align-items:center">${pinSwatch(m, 14)}<span>${esc(markName(m))}</span></div>${worksBar(m)}`).join("")}</div><div class="muted small" style="margin-top:6px">${coarse() ? "Double-tap" : "Double-click"} to open the region map and see where each one is.</div>`;
 }
 function sinceLine(ev) { return ev ? `<div class="muted small since">Last change: ${esc(ev.title || "Untitled event")}${ev.when ? " · " + esc(ev.when) : ""}</div>` : ""; }
 /* Hover text for a threat on the map: a few sentences on its strength here, drawn from the tier and the entries that changed it. */
@@ -174,7 +199,7 @@ function fadeLine(x) { return expired(x) && VIS_RANK[S.layer] >= 1 ? `<div class
 function markTip(mid) {
   const st = currentState(), id = findMark(st, mid); if (!id) return "";
   const m = st[id].marks[mid];
-  return `<h4>${esc(markName(m))}</h4><div class="sub">${esc(MARKS[m.icon]?.name || "Pinpoint")} · ${esc(R[id].name)}${m.site ? ", " + esc(siteName(id, m.site)) : ""}</div>${m.note ? `<div>${esc(m.note)}</div>` : ""}${backstageBox(m.backstage)}${fadeLine(m)}${sinceLine(lastChange(c => c.type === "mark" && c.mid === mid))}`;
+  return `<h4>${esc(markName(m))}</h4><div class="sub">${esc(MARKS[m.icon]?.name || "Key event")} · ${esc(R[id].name)}${m.site ? ", " + esc(siteName(id, m.site)) : ""}</div>${m.note ? `<div>${esc(m.note)}</div>` : ""}${worksBar(m)}${backstageBox(m.backstage)}${fadeLine(m)}${sinceLine(lastChange(c => c.type === "mark" && c.mid === mid))}`;
 }
 function siteTip(region, sid) {
   const here = currentState()[region], s = sitesFor(region, true).find(x => x.id === sid); if (!s) return "";
@@ -184,7 +209,9 @@ function siteTip(region, sid) {
   const list = keys.map(k => `<div style="display:flex;gap:6px;align-items:center">${swatch(k, 14)}<span>${EVILS[k].short} · tier ${f[k]}</span></div>`).join("") + th.map(t => `<div style="display:flex;gap:6px;align-items:center">${thrSwatch(t, 14)}<span>${esc(threatName(t))} · tier ${t.tier}</span></div>`).join("") +
     mk.map(m => `<div style="display:flex;gap:6px;align-items:center">${pinSwatch(m, 14)}<span>${esc(markName(m))}</span></div>`).join("");
   const story = VIS_RANK[S.layer] >= 1 && s.story ? `<div class="muted small" style="margin-top:4px"><b style="font-weight:500">Story team:</b> ${esc(s.story)}</div>` : "";
-  return `<h4>${esc(s.name)}</h4><div class="sub">${esc(R[region].name)}${s.custom ? " · added by a rep" : ""}</div>${s.note ? `<div>${esc(s.note)}</div>` : ""}${story}<div class="pres">${list || `<div class="muted small">Quiet for now.</div>`}</div>`;
+  const ss = here.siteStatus?.[sid], st = currentState();
+  const reg = R[region].kind === "chapter" ? `<div class="muted small" style="margin-top:6px">${esc(R[region].name)} region: ${DANGER[dangerOf(st, region).lv].name}${here.status ? " · " + STATUSES[here.status] : ""}</div>` : "";
+  return `<h4>${esc(s.name)}</h4><div class="sub">${esc(R[region].name)}${s.custom ? " · added by a rep" : ""}${ss ? ` <span class="pill st-${ss.status}">${STATUSES[ss.status]}</span>` : ""}</div>${s.note ? `<div>${esc(s.note)}</div>` : ""}${ss?.note ? `<div class="small">${esc(ss.note)}</div>` : ""}${story}<div class="pres">${list || `<div class="muted small">No threat reported here.</div>`}</div>${reg}`;
 }
 function pinSwatch(m, size = 16) {
   const r = size * .3;
@@ -269,7 +296,7 @@ svg.addEventListener("pointerup", e => {
 function tapTip(t, e) {
   const info = targetInfo(t);
   if (!info) { tip.hidden = true; return; }
-  showTip(info.kind === "tok" ? tokenTip(info.evil, info.region) : info.kind === "thr" ? threatTip(info.tid) : info.kind === "mark" ? markTip(info.mid) : regionTip(info.region), e);
+  showTip(info.kind === "tok" ? tokenTip(info.evil, info.region) : info.kind === "thr" ? threatTip(info.tid) : info.kind === "mark" ? markTip(info.mid) : info.kind === "marks" ? marksTip(info.region) : regionTip(info.region), e);
 }
 document.addEventListener("pointerdown", e => { if (e.pointerType === "touch" && !e.target.closest("#map, #rmap")) tip.hidden = true; });
 svg.addEventListener("pointerleave", e => { if (e.pointerType === "touch") return; tip.hidden = true; setHover(null); });
@@ -281,6 +308,8 @@ svg.addEventListener("focusin", e => {
 svg.addEventListener("focusout", () => { tip.hidden = true; setHover(null); });
 svg.addEventListener("dblclick", e => { const info = targetInfo(document.elementFromPoint(e.clientX, e.clientY) || e.target); if (info && !S.layoutMode) openRegion(info.region); });
 function targetInfo(t) {
+  const mkb = t.closest && t.closest(".mkb");
+  if (mkb && mkb.dataset.region) return { kind: "marks", region: mkb.dataset.region };
   const tok = t.closest && t.closest(".tok");
   if (tok && tok.dataset.region) return { kind: "tok", evil: tok.dataset.evil, region: tok.dataset.region };
   const th = t.closest && t.closest(".thr");
@@ -301,7 +330,7 @@ function hoverAt(e) {
   const info = targetInfo(e.target);
   if (!info) { tip.hidden = true; setHover(null); return; }
   setHover(info.region);
-  showTip(info.kind === "tok" ? tokenTip(info.evil, info.region) : info.kind === "thr" ? threatTip(info.tid) : info.kind === "mark" ? markTip(info.mid) : regionTip(info.region), e);
+  showTip(info.kind === "tok" ? tokenTip(info.evil, info.region) : info.kind === "thr" ? threatTip(info.tid) : info.kind === "mark" ? markTip(info.mid) : info.kind === "marks" ? marksTip(info.region) : regionTip(info.region), e);
 }
 function clickAt(t) { const info = targetInfo(t); if (info) selectRegion(info.region); }
 function selectRegion(id) {
@@ -369,15 +398,24 @@ function renderRegionView(opts = {}) {
     el("image", { href: MAIN_SRC, x: 0, y: 0, width: W, height: H, preserveAspectRatio: "none", class: "rv-art" }, root);
     const c = cellOf(id); if (c) el("path", { d: polyD(c.poly), class: "rv-cell", "clip-path": clipOf(id), "stroke-width": u * .5, "stroke-dasharray": `${u * 1.6} ${u * 1.2}` }, root);
   } else el("image", { href: v.src, x: 0, y: 0, width: v.w, height: v.h, preserveAspectRatio: "none", class: "rv-art" }, root);
-  // A fallen region is blacked out; a besieged one is hatched red.
-  if (here.status === "fallen" || here.status === "besieged") {
-    const defs = el("defs", {}, root); siegePattern(defs, "rv-siege", u * 2.4);
+  // A fallen region is blacked out; a besieged one is hatched red. Light (the default) keeps the border and a faint hatch; Full adds the stamp.
+  const defs = el("defs", {}, root); siegePattern(defs, "rv-hatch", u * 2.4);
+  const mode = rvSiegeMode();
+  if ((here.status === "fallen" || here.status === "besieged") && mode !== "off") {
     const c = v.crop && cellOf(id), d = c ? polyD(c.poly) : `M${v.x},${v.y}h${v.w}v${v.h}h${-v.w}Z`;
-    const g = el("g", { "pointer-events": "none", "clip-path": c ? clipOf(id) : null }, root);
-    if (here.status === "fallen") el("path", { d, class: "blackout rv" }, g);
-    else { el("path", { d, fill: "url(#rv-siege)" }, g); el("path", { d, fill: "none", stroke: "var(--bad)", "stroke-width": u * .9 }, g); }
-    const t = el("text", { class: "rv-stamp " + here.status, x: v.x + v.w / 2, y: v.y + v.h / 2, "font-size": u * 8, "text-anchor": "middle", "dominant-baseline": "central", "stroke-width": u * .5, "pointer-events": "none" }, root);
-    t.textContent = STATUSES[here.status];
+    const g = el("g", { "pointer-events": "none", "clip-path": c ? clipOf(id) : null }, root), full = mode === "full";
+    if (here.status === "fallen") el("path", { d, class: "blackout rv", style: full ? null : "fill-opacity:.3" }, g);
+    else { el("path", { d, fill: "url(#rv-hatch)", opacity: full ? 1 : .22 }, g); el("path", { d, fill: "none", stroke: "var(--bad)", "stroke-width": u * .9 }, g); }
+    if (full) { const t = el("text", { class: "rv-stamp " + here.status, x: v.x + v.w / 2, y: v.y + v.h / 2, "font-size": u * 8, "text-anchor": "middle", "dominant-baseline": "central", "stroke-width": u * .5, "pointer-events": "none" }, root); t.textContent = STATUSES[here.status]; }
+  }
+  // Conditions on single places: a hatched disc for a siege, a dark one for a fallen place, a ring otherwise.
+  const conds = here.siteStatus || {};
+  if (mode !== "off") for (const s of sitesFor(id)) {
+    const cs = conds[s.id]?.status; if (!cs) continue;
+    const [sx, sy] = siteXY(v, s), g = el("g", { "pointer-events": "none", transform: `translate(${sx},${sy})`, class: "scond " + cs }, root), rr = u * 6.5;
+    if (cs === "besieged") { el("circle", { r: rr, fill: "url(#rv-hatch)" }, g); el("circle", { r: rr, fill: "none", stroke: "var(--bad)", "stroke-width": u * .6 }, g); }
+    else if (cs === "fallen") el("circle", { r: rr, class: "blackout rv" }, g);
+    else el("circle", { r: rr * .7, fill: "none", stroke: cs === "threatened" ? "var(--warn)" : cs === "liberated" ? "var(--ok)" : "var(--muted)", "stroke-width": u * .6, "stroke-dasharray": cs === "threatened" ? `${u * 1.4} ${u}` : null }, g);
   }
   const showNames = $("rv-names").checked;
   const explicitSites = new Set((ev?.changes || []).filter(c => c.type === "clash" && c.region === id && c.site).map(c => c.site));
@@ -392,8 +430,8 @@ function renderRegionView(opts = {}) {
     const g = el("g", { class: "site" + (busy ? " busy" : "") + (S.site === s.id ? " sel" : ""), "data-site": s.id, transform: `translate(${sx},${sy})` }, root);
     el("circle", { r: u * 2.4, fill: "transparent" }, g);
     el("circle", { class: "site-dot", r: u * (busy ? 1 : .75), "stroke-width": u * .3 }, g);
-    if (s.custom || showNames || S.site === s.id) {
-      const t = el("text", { class: "slabel", y: -u * 1.7, "text-anchor": "middle", "font-size": u * 2.3, "stroke-width": u * .65 }, g); t.textContent = s.name;
+    if (s.custom || showNames || S.site === s.id || conds[s.id]) {
+      const t = el("text", { class: "slabel" + (conds[s.id]?.status === "fallen" ? " fallen" : ""), y: conds[s.id] && mode !== "off" ? u * 8.8 : -u * 1.7, "text-anchor": "middle", "font-size": u * 2.3, "stroke-width": u * .65 }, g); t.textContent = s.name + (conds[s.id]?.status === "fallen" && mode !== "off" ? " (fallen)" : "");
     }
     if (fk.length > 1 || explicitSites.has(s.id)) { const sg = el("g", { class: explicitSites.has(s.id) ? "clash" : "", transform: `translate(${-u * 3.2},${-u * 3.2})` }, g); if (explicitSites.has(s.id)) el("circle", { class: "ring", r: 17 * u * 1.3 / 14 }, sg); swords(sg, u * 1.3); }
     let i = 0;
@@ -414,14 +452,14 @@ function renderRegionView(opts = {}) {
       i++;
     });
   }
-  // Pinpoints: at a site, at a spot on the map, or (with neither) in the tray below.
+  // Key events: at a site, at a spot on the map, or (with neither) in the tray below.
   const marks = marksShown() ? Object.values(here.marks) : [];
   const siteAt = Object.fromEntries(sites.map(s => [s.id, s]));
   const perSite = {};
   marks.forEach(m => {
     let x, y;
     if (m.site && siteAt[m.site]) { const k = perSite[m.site] = (perSite[m.site] || 0) + 1; [x, y] = siteXY(v, siteAt[m.site]); x += -u * 1.6 * k; y -= u * .8; }
-    else if (m.x != null && m.y != null) [x, y] = [v.x + m.x * v.w, v.y + m.y * v.h];
+    else if (hasXY(m)) [x, y] = [v.x + m.x * v.w, v.y + m.y * v.h];
     else return;
     const g = pinEl(m, root, 10);
     g.setAttribute("transform", `translate(${x},${y}) scale(${u * 1.25 / 10})`);
@@ -437,16 +475,59 @@ function renderRegionView(opts = {}) {
   const loose = EVIL_ORDER.filter(k => here.base[k] && !S.hidden.has(k));
   const looseT = threatShown() ? Object.values(here.threats).filter(t => !t.site || !known.has(t.site)) : [];
   let tray = `<div class="lbl">Across ${esc(r.name)}</div>`;
-  if (!loose.length && !looseT.length && !marks.some(m => !(m.site && siteAt[m.site]) && m.x == null)) tray += `<div class="muted">${Object.keys(here.p).length || Object.keys(here.threats).length ? "Every force here is placed at a site." : "No threats in this region this year."}</div>`;
+  const cl = condLine(st, id); if (cl) tray += `<div class="row">${esc(cl)}</div>`;
+  if (!loose.length && !looseT.length && !marks.some(m => !(m.site && siteAt[m.site]) && !hasXY(m))) tray += `<div class="muted">${Object.keys(here.p).length || Object.keys(here.threats).length ? "Every force here is placed at a site." : "No threats recorded in this region this year."}</div>`;
   tray += loose.map(k => `<div class="row">${swatch(k, 18, here.base[k])}<span>${EVILS[k].short} · ${esc(TIERS[here.base[k]].name)}, region-wide</span></div>`).join("");
   tray += looseT.map(t => `<div class="row">${thrSwatch(t, 18, true)}<span>${esc(threatName(t))}${t.site ? " · at a removed site" : " · region-wide"}</span></div>`).join("");
-  tray += marks.filter(m => !(m.site && siteAt[m.site]) && m.x == null).map(m => `<div class="row">${pinSwatch(m, 18)}<span>${esc(markName(m))} · region-wide</span></div>`).join("");
+  tray += marks.filter(m => !(m.site && siteAt[m.site]) && !hasXY(m)).map(m => `<div class="row">${pinSwatch(m, 18)}<span>${esc(markName(m))} · region-wide</span></div>`).join("");
   $("rv-tray").innerHTML = tray;
   const hint = $("rv-hint");
-  if (S.placing) { hint.hidden = false; hint.textContent = "Click the map, or a site, to place the pinpoint. Esc cancels."; }
+  if (S.placing) { hint.hidden = false; hint.textContent = "Click the map, or a site, to place the key event. Esc cancels."; }
   else if (S.siteEdit) { hint.hidden = false; hint.textContent = "Click empty ground to add a site. Drag a site to move it."; }
   else if (S.draft && S.draft.changes.length) { hint.hidden = false; hint.textContent = "Previewing your draft event"; }
-  else hint.hidden = true;
+  else { const b = bannerHTML(); hint.hidden = !b; hint.innerHTML = b; }
+  $("rv-marks").checked = $("ly-marks").checked; $("rv-threats").checked = $("ly-threats").checked; $("rv-siege").value = mode;
+}
+const hasXY = m => m.x !== "" && m.y !== "" && m.x != null && m.y != null && Number.isFinite(+m.x) && Number.isFinite(+m.y);
+/* How a region's condition is drawn on its map: light (default), full or off. */
+function rvSiegeMode() { let m = "light"; try { m = localStorage.getItem("alwm.rvSiege") || "light"; } catch (e) {} return ["light", "full", "off"].includes(m) ? m : "light"; }
+/* The note at the top of the map: looking at the past, or focused on one evil. */
+function bannerHTML() {
+  const bits = [];
+  if (EV.length && S.idx < EV.length - 1 && !(S.draft && S.draft.changes.length)) bits.push(`You're looking at ${esc(turnName(turnKey(EV[S.idx])))} <button type="button" class="bn-btn" data-now="1">Back to now</button>`);
+  if (S.focus) bits.push(`Showing only ${esc(EVILS[S.focus].name)} <button type="button" class="bn-btn" data-focus="${S.focus}">Clear focus</button>`);
+  return bits.join(" · ");
+}
+function setBanner() {
+  const bn = $("banner");
+  if (S.layoutMode) { bn.hidden = false; bn.textContent = "Drag places to reposition them"; return; }
+  if (S.draft && S.draft.changes.length) { bn.hidden = false; bn.textContent = "Previewing your draft event"; return; }
+  const b = bannerHTML(); bn.hidden = !b; bn.innerHTML = b;
+}
+/* A few first-visit tips, shown one at a time beside the part of the page they describe. */
+const TIPS = [
+  { at: ".timeline", text: "<b>The timeline.</b> The map shows the story as it stands now. Drag the slider, or press ▶, to step back through each beat and see how the threats moved, Year by Year." },
+  { at: "#mapwrap", text: "<b>Hover or tap a place.</b> A card tells you its danger level, the threats there and what happened lately. Click a threat token in the legend to focus on one evil." },
+  { at: "#mapwrap", text: "<b>Double-click a region</b> to open its own map, with every fort, farm and ruin. The Region tab tells its story." },
+  { at: "#layers", text: "<b>Map layers</b> turn roads, key events, dates and shading on and off. The ? button at the top brings these tips back." }
+];
+function showTips(i) {
+  document.querySelectorAll(".coach").forEach(n => n.remove());
+  if (i == null || i < 0 || i >= TIPS.length) { try { localStorage.setItem("alwm.tips", "1"); } catch (e) {} return; }
+  const tip = TIPS[i], target = document.querySelector(tip.at);
+  const box = document.createElement("div");
+  box.className = "coach"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Tip");
+  box.innerHTML = `<div>${tip.text}</div><div class="coach-btns"><span class="small muted">${i + 1} of ${TIPS.length}</span>`
+    + `<button type="button" class="btn" data-tip="-1">${i === TIPS.length - 1 ? "Done" : "Skip"}</button>`
+    + (i < TIPS.length - 1 ? `<button type="button" class="btn primary" data-tip="${i + 1}">Next</button>` : "") + `</div>`;
+  document.body.appendChild(box);
+  const r = target ? target.getBoundingClientRect() : { left: 20, top: 20, width: 0, height: 0, bottom: 20 };
+  const bw = box.offsetWidth, bh = box.offsetHeight, vw = innerWidth, vh = innerHeight;
+  let top = tip.at === ".timeline" ? r.top - bh - 10 : r.top + Math.min(60, r.height / 3);
+  if (top < 8) top = r.bottom + 10; if (top + bh > vh - 8) top = vh - bh - 8;
+  let left = r.left + Math.min(40, r.width / 4); if (left + bw > vw - 8) left = vw - bw - 8; if (left < 8) left = 8;
+  box.style.top = (top + scrollY) + "px"; box.style.left = left + "px";
+  const b = box.querySelector(".primary") || box.querySelector("button"); if (b) b.focus({ preventScroll: true });
 }
 let rdrag = null;
 rsvg.addEventListener("wheel", e => { e.preventDefault(); const p = svgPoint(e, rsvg); rzoom(e.deltaY > 0 ? 1.12 : 1 / 1.12, p.x, p.y); }, { passive: false });
@@ -522,12 +603,17 @@ function renderChrome() {
   sc.max = Math.max(0, ne - 1); sc.value = S.idx; sc.disabled = ne < 2;
   const ev = currentEvent();
   const ticks = $("ticks"); ticks.innerHTML = "";
-  // One tick per year, where its first entry sits on the slider.
+  // One label per Year, in the middle of its stretch of the slider, with a faint divider where each Year starts.
+  const pc = i => (i / Math.max(1, ne - 1) * 100) + "%";
   if (n > 1) TURNS.forEach((t, k) => {
-    const b = document.createElement("button"); b.type = "button"; b.textContent = turnNo(t.key); b.title = turnName(t.key) + (t.events.length > 1 ? ` (${t.events.length} entries)` : ": " + (t.events[0].title || ""));
-    b.style.left = (t.first / Math.max(1, ne - 1) * 100) + "%"; if (k === ti) b.className = "on";
+    if (k > 0) { const dv = document.createElement("span"); dv.className = "tdiv"; dv.style.left = pc(t.first - .5); ticks.appendChild(dv); }
+    const b = document.createElement("button"); b.type = "button"; b.textContent = shortYear(t.key); b.title = turnName(t.key) + (t.events.length > 1 ? ` (${t.events.length} entries)` : ": " + (t.events[0].title || ""));
+    b.style.left = pc((t.first + t.last) / 2); if (k === ti) b.className = "on";
     b.onclick = () => { stop(); goTo(t.first, t.first === S.idx + 1); }; ticks.appendChild(b);
   });
+  const atNow = !ne || S.idx >= ne - 1 || (S.draft && S.draft.changes.length);
+  $("tl-state").innerHTML = atNow ? `<span class="pill tl-nowpill">Now</span>` : `<span class="pill tl-past">Viewing the past</span> <button type="button" class="btn" data-now="1">Back to now</button>`;
+  setBanner();
   const now = $("tl-now");
   if (!ev) { now.innerHTML = `<h2>No story events yet</h2><p class="muted">Open the Story log to record the first movement.</p>`; }
   else {
@@ -543,6 +629,8 @@ function renderChrome() {
   renderWho();
   renderSide();
 }
+/* A Year's short name for the timeline: "2024" from "Legacy Content 2024", otherwise its number. */
+function shortYear(key) { const m = turnLabel(key).match(/(\d{4})\s*$/); return m ? m[1] : String(turnNo(key)); }
 function describeChanges(ev) {
   const at = (region, site) => (R[region]?.name || "?") + (site ? " (" + siteName(region, site) + ")" : "");
   const before = (() => { const i = EV.indexOf(ev); return i > 0 ? STATES[i - 1] : ev === S.draft ? draftBaseState() : blankState(); })();
@@ -550,7 +638,7 @@ function describeChanges(ev) {
     if (c.type === "set") return `${EVILS[c.evil]?.short || "?"} ${+c.tier ? "at tier " + c.tier : c.all ? "withdraws entirely from" : "withdraws"} in ${at(c.region, c.site)}`.replace("withdraws entirely from in", "withdraws entirely from");
     if (c.type === "move") return `${EVILS[c.evil]?.short || "?"} advances ${at(c.from, c.fromSite)} → ${at(c.to, c.toSite)}${c.keep ? " (holding its ground behind)" : ""}`;
     if (c.type === "clash") return `${EVILS[c.a]?.short || "?"} clashes with ${EVILS[c.b]?.short || "?"} at ${at(c.region, c.site)}${c.note ? ": " + c.note : ""}`;
-    if (c.type === "status") return `${R[c.region]?.name || "?"} is ${(STATUSES[c.status] || "clear").toLowerCase()}${c.note ? ": " + c.note : ""}`;
+    if (c.type === "status") return `${at(c.region, c.site)} is ${(STATUSES[c.status] || "clear").toLowerCase()}${c.note ? ": " + c.note : ""}`;
     if (c.type === "threat") {
       const wasR = findThreat(before, c.tid), old = wasR ? before[wasR].threats[c.tid] : null;
       const nm = c.name || old?.name || threatName(c);
@@ -559,7 +647,7 @@ function describeChanges(ev) {
     }
     if (c.type === "mark") {
       const wasR = findMark(before, c.mid), old = wasR ? before[wasR].marks[c.mid] : null;
-      const nm = c.label || old?.label || MARKS[c.icon]?.name || "A pinpoint";
+      const nm = c.label || old?.label || MARKS[c.icon]?.name || "A key event";
       if (c.remove) return `${nm} is cleared from ${R[wasR || c.region]?.name || "the map"}`;
       return `${nm} ${old ? "is updated" : "is marked"} in ${at(c.region, c.site)}`;
     }
@@ -573,11 +661,11 @@ function renderLegend() {
   $("legend").innerHTML = `<button type="button" class="lg-toggle" id="lg-toggle" aria-expanded="${!shut}">Legend <span aria-hidden="true">${shut ? "▸" : "▾"}</span></button>` + EVIL_ORDER.map(k => `<div class="row">${swatch(k, 15, 2)} ${EVILS[k].short}</div>`).join("") +
     `<div class="row">${thrSwatch({ kind: "lesser", tier: 1 }, 15, true)} Lesser Evil</div><div class="row">${thrSwatch({ kind: "other", tier: 1 }, 15, true)} Other threat</div>` +
     `<div class="row"><svg width="16" height="16" viewBox="-8 -8 16 16" aria-hidden="true"><g class="swords" transform="scale(.5)"><circle r="14"/><line x1="-8" y1="-8" x2="8" y2="8"/><line x1="8" y1="-8" x2="-8" y2="8"/></g></svg> Contested</div>` +
-    `<div class="row">${pinSwatch({ icon: "star" }, 15)} Pinpoint</div>` +
+    `<div class="row">${pinSwatch({ icon: "star" }, 15)} Key event</div>` +
     `<div class="row"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><defs><pattern id="lg-siege" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="var(--bad)" fill-opacity=".15"/><line x1="0" y1="0" x2="0" y2="5" stroke="var(--bad)" stroke-width="2"/></pattern></defs><rect x="1" y="1" width="14" height="14" rx="2" fill="url(#lg-siege)" stroke="var(--bad)" stroke-width="1.5"/></svg> Besieged</div>` +
     `<div class="row"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="14" height="14" rx="2" class="blackout"/></svg> Fallen</div>` +
     `<div class="row"><svg width="30" height="14" viewBox="0 0 30 14" aria-hidden="true"><rect x="0" y="0" width="30" height="14" rx="7" fill="var(--accent)"/></svg> Next event</div>` +
-    `<div class="row" style="grid-column:1/-1"><span class="dkey">${DANGER.map(x => `<i style="background:${x.color}"></i>`).join("")}</span> Danger: calm to dire</div>` +
+    `<div class="row" style="grid-column:1/-1"><span class="dkey">${DANGER.map(x => `<i title="${x.name}: ${esc(x.feel)}" style="background:${x.color}"></i>`).join("")}</span> Danger: ${DANGER.map(x => x.name.toLowerCase()).join(", ")}</div>` +
     `<div class="row muted" style="grid-column:1/-1">Numbers are Power Scale tiers. Double-click a region to zoom in.</div>`;
 }
 
@@ -614,12 +702,15 @@ function regionSteps(id) {
 }
 function regionStory(r) {
   const steps = regionSteps(r.id), seen = steps.filter(i => i <= S.idx).length;
-  if (!steps.length) return `<div><h5>${esc(r.name)}'s story</h5><span class="muted small">Nothing has happened here yet.</span></div>`;
+  if (!steps.length) return { title: `${esc(r.name)}'s story`, body: `<span class="muted small">Nothing has happened here yet.</span>` };
   const prev = steps.filter(i => i < S.idx).pop(), next = steps.find(i => i > S.idx);
-  return `<div class="rstory"><h5>${esc(r.name)}'s story · beat ${seen} of ${steps.length}</h5>
+  // The beat on screen and two either side, unless the whole story is asked for.
+  const cur = Math.max(0, seen - 1), from = S.storyAll ? 0 : Math.max(0, Math.min(cur - 2, steps.length - 5)), to = S.storyAll ? steps.length : from + 5;
+  return { title: `${esc(r.name)}'s story · beat ${seen} of ${steps.length}`, body: `<div class="rstory">
     <div class="btnrow"><button type="button" class="btn" ${prev != null ? `data-jump="${prev}"` : "disabled"}>◀ Previous here</button><button type="button" class="btn" ${next != null ? `data-jump="${next}"` : "disabled"}>Next here ▶</button></div>
-    <div class="hist">${steps.map((i, k) => { const e = EV[i], now = i === S.idx, later = i > S.idx;
-      return `<button type="button" data-jump="${i}" class="${now ? "now" : ""}${later ? " later" : ""}"><b>${k + 1}. ${esc(e.title || "Untitled event")}</b><br><span class="muted">${esc(turnName(turnKey(e)))}${e.when ? " · " + esc(e.when) : ""}${later ? " · later in the story" : ""}</span></button>`; }).join("")}</div></div>`;
+    <div class="hist">${steps.slice(from, to).map((i, k) => { const e = EV[i], now = i === S.idx, later = i > S.idx;
+      return `<button type="button" data-jump="${i}" class="${now ? "now" : ""}${later ? " later" : ""}"><b>${from + k + 1}. ${esc(e.title || "Untitled event")}</b><br><span class="muted">${esc(turnName(turnKey(e)))}${e.when ? " · " + esc(e.when) : ""}${later ? " · later in the story" : ""}</span></button>`; }).join("")}</div>
+    ${steps.length > 5 ? `<div class="btnrow"><button type="button" class="btn" data-storyall="1">${S.storyAll ? "Show fewer" : `Show all ${steps.length}`}</button></div>` : ""}</div>` };
 }
 /* "Right now": one line per chapter, built from what is on the map in this year. */
 function renderOverview() {
@@ -630,10 +721,11 @@ function renderOverview() {
     const last = eventsTouching(r.id)[0];
     return { r, d, here, top, last };
   }).sort((a, b) => b.d.lv - a.d.lv || a.r.name.localeCompare(b.r.name));
-  $("pane-overview").innerHTML = `<div><h3>The Abandoned Lands right now</h3><p class="small muted" style="margin:6px 0 0">Every chapter in this year of the story, most dangerous first. Click one for its full summary.</p></div>
+  $("pane-overview").innerHTML = `<div><h3>The Abandoned Lands right now</h3><p class="small muted" style="margin:6px 0 0">Every chapter in this year of the story, most dangerous first. Click one for its full summary.</p>
+    <details class="dkey-acc"><summary>What do the danger levels mean?</summary>${dangerKey()}</details></div>
     <div class="overview">${rows.map(({ r, d, here, top, last }) => `<button type="button" class="ovrow" data-goreg="${r.id}">
       <span class="ovname">${esc(r.name)}</span>${dangerPill(d)}${here.status ? `<span class="pill st-${here.status}">${STATUSES[here.status]}</span>` : ""}
-      <span class="small muted ovline">${top.length ? esc(top.slice(0, 2).map(x => `${x.n} ${x.t}`).join(" · ")) : "No threats"}${last != null ? ` · Last: ${esc(EV[last].title || "Untitled event")}` : ""}</span></button>`).join("")}</div>`;
+      <span class="small muted ovline">${top.length ? esc(top.slice(0, 2).map(x => `${x.n} ${x.t}`).join(" · ")) : "No threats recorded"}${last != null ? ` · Last: ${esc(EV[last].title || "Untitled event")}` : ""}</span></button>`).join("")}</div>`;
 }
 function strength(st, k) { let s = 0, regs = []; for (const id in st) if (st[id].p[k]) { s += st[id].p[k]; regs.push(id); } return { s, regs }; }
 function renderThreats() {
@@ -668,7 +760,35 @@ function threatRows(list, regionId, editing) {
 }
 function markRows(list, regionId, editing) {
   if (!list.length) return "";
-  return `<div class="thrlist">${list.map(m => `<div class="thrrow">${pinSwatch(m, 20)}<div class="t">${esc(markName(m))}<small>${esc(MARKS[m.icon]?.name || "Pinpoint")}${m.site ? " · " + esc(siteName(regionId, m.site)) : m.x == null ? " · region-wide" : ""}${m.note ? " · " + esc(m.note) : ""}</small></div>${editing ? `<span class="acts"><button type="button" class="btn" data-mkchg="${m.mid}">Change</button><button type="button" class="btn" data-mkgone="${m.mid}">Clear</button></span>` : ""}</div>`).join("")}</div>`;
+  return `<div class="thrlist">${list.map(m => `<div class="thrrow">${pinSwatch(m, 20)}<div class="t">${esc(markName(m))}<small>${esc(MARKS[m.icon]?.name || "Key event")}${m.site ? " · " + esc(siteName(regionId, m.site)) : !hasXY(m) ? " · region-wide" : ""}${m.note ? " · " + esc(m.note) : ""}</small>${worksBar(m)}</div>${editing ? `<span class="acts"><button type="button" class="btn" data-mkchg="${m.mid}">Change</button><button type="button" class="btn" data-mkgone="${m.mid}">Clear</button></span>` : ""}</div>`).join("")}</div>`;
+}
+/* Click-to-open blocks in the Region tab. Which ones are open is remembered across redraws and visits. */
+try { S.acc = JSON.parse(localStorage.getItem("alwm.acc") || "{}"); } catch (e) { S.acc = {}; }
+function acc(key, title, body, openDefault) {
+  const open = S.acc[key] ?? openDefault;
+  return `<details class="acc" data-acc="${key}"${open ? " open" : ""}><summary>${title}</summary><div class="acc-body">${body}</div></details>`;
+}
+$("pane-region").addEventListener("toggle", e => {
+  const d = e.target; if (!d.dataset?.acc) return;
+  S.acc[d.dataset.acc] = d.open; try { localStorage.setItem("alwm.acc", JSON.stringify(S.acc)); } catch (x) {}
+}, true);
+const COMPASS = ["east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east"];
+const plainName = s => slug(String(s).replace(/\(.*?\)/g, ""));
+/* The places on a region's map around its main town: direction from the town, a line of lore, and what's there now. */
+function placesAround(r, st) {
+  const v = viewOf(r.id), here = st[r.id], main = mainSiteOf(r.id);
+  if (!v.detail || !main) return null;
+  const m = sitesFor(r.id).find(s => s.id === main.id) || main;
+  const rows = sitesFor(r.id).filter(s => s.id !== main.id).map(s => {
+    const dx = (s.x - m.x) * v.w, dy = (s.y - m.y) * v.h, far = Math.hypot(dx, dy);
+    const dir = far < .05 * Math.max(v.w, v.h) ? `Right by ${m.name}` : `${COMPASS[(Math.round(Math.atan2(-dy, dx) / (Math.PI / 4)) + 8) % 8]} of ${m.name}`;
+    const f = here.at[s.id] || {}, th = Object.values(here.threats).filter(t => t.site === s.id), mk = Object.values(here.marks).filter(x => x.site === s.id), cs = here.siteStatus?.[s.id];
+    const marks = EVIL_ORDER.filter(k => f[k]).map(k => swatch(k, 16, f[k])).join("") + th.map(t => thrSwatch(t, 16, true)).join("") + (mk.length ? pinSwatch({ icon: "pin" }, 16) + (mk.length > 1 ? `<small>${mk.length}</small>` : "") : "");
+    return { s, far, html: `<button type="button" class="place" data-gosite="${s.id}"><span class="pn">${esc(s.name)}${cs ? ` <span class="pill st-${cs.status}">${STATUSES[cs.status]}</span>` : ""}</span><span class="pm">${marks}</span><span class="pd muted small">${esc(dir.charAt(0).toUpperCase() + dir.slice(1))}${s.note ? " · " + esc(firstSentence(s.note)) : ""}</span></button>` };
+  }).sort((a, b) => a.far - b.far);
+  const known = new Set(sitesFor(r.id, true).map(s => plainName(s.name)));
+  const extra = (r.orbit || []).filter(o => !known.has(plainName(o)));
+  return { n: rows.length, html: `<div class="places">${rows.map(x => x.html).join("")}</div>${extra.length ? `<div class="lbl" style="margin-top:8px">Also nearby</div><div class="chips">${extra.map(o => `<span class="chip">${esc(o)}</span>`).join("")}</div>` : ""}` };
 }
 function renderRegion() {
   const pane = $("pane-region");
@@ -681,9 +801,10 @@ function renderRegion() {
   const site = S.site ? sites.find(x => x.id === S.site) : null;
   const note = S.notes[r.id] || {};
   const statusPill = here.status ? `<span class="pill st-${here.status}">${STATUSES[here.status]}</span>` : `<span class="pill st-holding">Holding</span>`;
+  const news = r.kind !== "chapter" ? roadNews(st, r.id) : "", conds = condLine(st, r.id);
   let html = `<div class="region"><div class="lbl">${esc(r.kind === "chapter" ? "Chapter · " + r.band : r.band)}</div><h3>${esc(r.name)}</h3><div style="margin-top:6px">${statusPill}${here.note ? ` <span class="small muted">${esc(here.note)}</span>` : ""}</div>
-    <p style="margin:8px 0 0">${esc(r.blurb)}</p></div>
-    <div class="btnrow">${inView ? `<button type="button" class="btn primary" data-closereg="1">← Back to the whole map</button>` : `<button type="button" class="btn primary" data-openreg="${r.id}">Zoom into ${esc(r.name)}</button>`}
+    ${conds ? `<p class="small" style="margin:6px 0 0">${esc(conds)}</p>` : ""}<p style="margin:8px 0 0">${esc(r.blurb)}</p>${news ? `<p class="small" style="margin:6px 0 0"><b style="font-weight:500">${esc(news)}</b></p>` : ""}</div>
+    <div class="btnrow">${inView ? `<button type="button" class="btn primary" data-closereg="1">← Back to the whole map</button>` : `<button type="button" class="btn primary" data-openreg="${r.id}">Open ${esc(r.name)}'s map</button>`}
     ${inView && regionEdit ? `<button type="button" class="btn big" id="site-edit" aria-pressed="${S.siteEdit}">${S.siteEdit ? "Done editing sites" : "Edit sites"}</button>` : ""}</div>`;
   if (r.kind === "chapter") html += nowBox(r, st, here) + aheadBox(r);
   // Pending new site
@@ -695,60 +816,72 @@ function renderRegion() {
     const f = here.at[site.id] || {};
     const th = Object.values(here.threats).filter(t => t.site === site.id);
     const mk = Object.values(here.marks).filter(m => m.site === site.id);
+    const cs = here.siteStatus?.[site.id];
     const storyOK = VIS_RANK[S.layer] >= 1;
-    html += `<div class="sitebox"><div class="lbl">Site in ${esc(r.name)}</div><h3 style="font-size:20px">${esc(site.name)}</h3>${site.note && !detailEdit ? `<p style="margin:0">${esc(site.note)}</p>` : ""}${site.story && storyOK && !detailEdit ? `<p style="margin:0" class="small"><b style="font-weight:500">Story team:</b> ${esc(site.story)}</p>` : ""}
-      <div>${EVIL_ORDER.map(k => (f[k] || editing) ? tierRow(k, f[k] || 0, f[k] || 0, editing ? `data-step="${k}" data-site="${site.id}"` : "", f[k] ? `Tier ${f[k]}: ${esc(TIERS[f[k]].name)}` : "Not here") : "").join("") || `<div class="muted small">No External Evil at this site.</div>`}</div>
+    html += `<div class="sitebox"><div class="lbl">Place in ${esc(r.name)}</div><h3 style="font-size:20px">${esc(site.name)}${cs ? ` <span class="pill st-${cs.status}">${STATUSES[cs.status]}</span>` : ""}</h3>${cs?.note ? `<p class="small" style="margin:0">${esc(cs.note)}</p>` : ""}${site.note && !detailEdit ? `<p style="margin:0">${esc(site.note)}</p>` : ""}${site.story && storyOK && !detailEdit ? `<p style="margin:0" class="small"><b style="font-weight:500">Story team:</b> ${esc(site.story)}</p>` : ""}
+      <div>${EVIL_ORDER.map(k => (f[k] || editing) ? tierRow(k, f[k] || 0, f[k] || 0, editing ? `data-step="${k}" data-site="${site.id}"` : "", f[k] ? `Tier ${f[k]}: ${esc(TIERS[f[k]].name)}` : "Not here") : "").join("") || `<div class="muted small">No External Evil at this place.</div>`}</div>
       ${threatRows(th, r.id, editing)}${markRows(mk, r.id, editing)}
-      ${editing ? `<div class="btnrow"><button type="button" class="btn" data-addthr="${site.id}">+ Lesser evil or threat here</button><button type="button" class="btn" data-addmark="${site.id}">+ Pinpoint here</button><button type="button" class="btn" data-addclash="${site.id}">+ Clash here</button></div>` : ""}
+      ${editing ? `<div class="btnrow"><label class="small" for="sst-sel">Condition</label><select id="sst-sel" class="btn">${["none", ...Object.keys(STATUSES)].map(s => `<option value="${s}" ${(cs?.status || "none") === s ? "selected" : ""}>${s === "none" ? "No condition here" : STATUSES[s]}</option>`).join("")}</select></div>
+      <div class="btnrow"><button type="button" class="btn" data-addthr="${site.id}">+ Lesser evil or threat here</button><button type="button" class="btn" data-addmark="${site.id}">+ Key event here</button><button type="button" class="btn" data-addclash="${site.id}">+ Clash here</button></div>` : ""}
       ${detailEdit ? `<div class="field"><label class="lbl" for="se-note">Details players see</label><textarea id="se-note" placeholder="What's here: people, landmarks, rumours">${esc(site.note || "")}</textarea></div><div class="field"><label class="lbl" for="se-story">Story team details</label><textarea id="se-story" placeholder="Hooks, secrets and plans for this place">${esc(site.story || "")}</textarea></div><div class="btnrow"><button type="button" class="btn primary" id="se-details">Save details</button></div>` : ""}
       ${S.siteEdit && regionEdit ? `${canRenameSite(site) ? `<div class="field"><label class="lbl" for="se-name">Name</label><input id="se-name" value="${esc(site.name)}"></div><div class="btnrow"><button type="button" class="btn" id="se-save">Save name</button></div>` : `<div class="note">Only the NST Lead can rename the map's own places.</div>`}<div class="btnrow"><button type="button" class="btn danger" id="se-del">${site.custom ? "Delete site" : "Hide site"}</button></div>` : ""}
-      <div class="btnrow"><button type="button" class="btn" data-unsite="1">Close site</button></div></div>`;
-  }
-  // The "being updated" notice and location names, for the NST Team and the NST Lead
-  if (inView && isNST()) {
-    const nt = S.settings.notice || {};
-    html += `<div class="notebox"><h5>Map notice</h5><label class="ck"><input type="checkbox" id="mn-show" ${noticeOn(r.id) || !nt.text ? "checked" : ""}> Show the notice on ${esc(r.name)}'s map</label>
-      <label class="lbl" for="mn-text">Notice on every region map still being updated</label><input id="mn-text" value="${esc(nt.text ?? NOTICE_TEXT)}" placeholder="Leave empty to hide it everywhere">
-      <div class="btnrow"><button type="button" class="btn" id="mn-save">Save notice</button></div></div>`;
-  }
-  if (isLead()) {
-    const o = S.settings.regions?.[r.id] || {};
-    html += `<div class="notebox"><h5>Location details · NST Lead</h5><label class="lbl" for="ld-name">Name on the map</label><input id="ld-name" value="${esc(r.name)}">
-      <label class="lbl" for="ld-blurb">Description</label><textarea id="ld-blurb">${esc(r.blurb || "")}</textarea>
-      <div class="btnrow"><button type="button" class="btn primary" id="ld-save">Save</button>${o.name || o.blurb ? `<button type="button" class="btn" id="ld-reset">Back to the original</button>` : ""}</div>
-      <div class="note">Renames this place everywhere on the map. To rename a place on a region's map, zoom in, press Edit sites and click it.</div></div>`;
-  }
-  if (isLead() && !S.usingFallback && !S.draft) {
-    const hv = hoverTargets(r.id), pick = hv.find(h => h.story.key === S.hoverPick) || hv[0];
-    if (pick) html += `<div class="notebox"><h5>Hover text · NST Lead</h5><div class="note">What players read when they hover a threat here. Your text stays until the next entry changes that threat, then the automatic text takes over again.</div>
-      <label class="lbl" for="hv-pick">Threat</label><select id="hv-pick">${hv.map(h => opt(h.story.key, h.label + (h.story.own ? " (your text)" : ""), pick.story.key)).join("")}</select>
-      <label class="lbl" for="hv-text">Text</label><textarea id="hv-text" rows="5">${esc(pick.story.text)}</textarea>
-      <div class="btnrow"><button type="button" class="btn primary" id="hv-save">Save text</button>${pick.story.own ? `<button type="button" class="btn" id="hv-auto">Use the automatic text</button>` : ""}</div></div>`;
+      <div class="btnrow"><button type="button" class="btn" data-unsite="1">Close place</button></div></div>`;
   }
   // Story notes for the region
   const canStory = VIS_RANK[S.layer] >= 1;
   if (regionEdit) {
-    html += `<div class="notebox"><h5>Current situation</h5><label class="lbl" for="n-pub">For players</label><textarea id="n-pub" placeholder="What players know about this region right now">${esc(note.public || "")}</textarea>
+    html += acc("situation-edit", "Current situation", `<div class="notebox"><label class="lbl" for="n-pub">For players</label><textarea id="n-pub" placeholder="What players know about this region right now">${esc(note.public || "")}</textarea>
       <label class="lbl" for="n-story">For story teams and the NST Team</label><textarea id="n-story" placeholder="Hooks, plans and things players haven't found yet">${esc(note.story || "")}</textarea>
-      <div class="btnrow"><button type="button" class="btn primary" id="n-save">Save notes</button>${note.updatedBy ? `<span class="note">Last updated by ${esc(note.updatedBy)}${note.updatedAt ? ", " + esc(new Date(note.updatedAt).toLocaleDateString()) : ""}</span>` : ""}</div></div>`;
+      <div class="btnrow"><button type="button" class="btn primary" id="n-save">Save notes</button>${note.updatedBy ? `<span class="note">Last updated by ${esc(note.updatedBy)}${note.updatedAt ? ", " + esc(new Date(note.updatedAt).toLocaleDateString()) : ""}</span>` : ""}</div></div>`, false);
   } else if (note.public || (canStory && note.story)) {
-    html += `<div class="notebox"><h5>Current situation</h5>${note.public ? `<p>${esc(note.public)}</p>` : ""}${canStory && note.story ? `<div class="lbl">Story team notes</div><p>${esc(note.story)}</p>` : ""}${note.updatedBy ? `<span class="note">Updated by ${esc(note.updatedBy)}</span>` : ""}</div>`;
+    html += acc("situation", "Current situation", `${note.public ? `<p>${esc(note.public)}</p>` : ""}${canStory && note.story ? `<div class="lbl">Story team notes</div><p>${esc(note.story)}</p>` : ""}${note.updatedBy ? `<span class="note">Updated by ${esc(note.updatedBy)}</span>` : ""}`, true);
   }
-  // Region totals
-  const rows = EVIL_ORDER.map(k => {
+  // Threats here: for players only what is present; editors get every evil with steppers.
+  const th = Object.values(here.threats).sort((a, b) => b.tier - a.tier);
+  const present = EVIL_ORDER.filter(k => here.p[k]);
+  const evilRow = k => {
     const total = here.p[k] || 0, own = here.base[k] || 0;
     const placed = Object.entries(here.at).filter(([, f]) => f[k]).map(([sid, f]) => `${siteName(r.id, sid)} (${f[k]})`);
-    const sub = total ? `Tier ${total}: ${esc(TIERS[total].name)} · ${esc(TIERS[total].approval)}${placed.length ? `<br>At ${esc(placed.join(", "))}${own ? `; region-wide ${own}` : ""}` : ""}` : "Not present";
+    const sub = total ? `Tier ${total}: ${esc(TIERS[total].name)}${editing ? " · " + esc(TIERS[total].approval) : ""}${placed.length ? `<br>At ${esc(placed.join(", "))}${own ? `; region-wide ${own}` : ""}` : ""}` : "Not present";
     return tierRow(k, total, own, editing ? `data-step="${k}"` : "", sub);
-  }).join("");
-  html += `<div><h5>External Evils here</h5>${rows}${editing ? `<div class="btnrow" style="margin-top:8px"><label class="small" for="st-sel">Condition</label><select id="st-sel" class="btn">${["none", ...Object.keys(STATUSES)].map(s => `<option value="${s}" ${(here.status || "none") === s ? "selected" : ""}>${s === "none" ? "Holding (clear)" : STATUSES[s]}</option>`).join("")}</select></div><div class="note">Steppers here set region-wide strength. To place a force at a site, zoom in and click the site. Changes go into a draft event in the Story log; nothing is saved until you add it to the story.</div>` : ""}</div>`;
-  const th = Object.values(here.threats).sort((a, b) => b.tier - a.tier);
-  html += `<div><h5>Lesser evils and other threats</h5>${threatRows(th, r.id, editing) || `<div class="muted small">None here in this year.</div>`}${editing ? `<div class="btnrow" style="margin-top:6px"><button type="button" class="btn" data-addthr="">+ Add a lesser evil or threat</button></div>` : ""}</div>`;
-  const mks = Object.values(here.marks);
-  html += `<div><h5>Pinpoints</h5>${markRows(mks, r.id, editing) || `<div class="muted small">No pinpoints here in this year.</div>`}${editing ? `<div class="btnrow" style="margin-top:6px"><button type="button" class="btn" data-addmark="">+ Pinpoint on the map</button></div><div class="note">Mark story moments, camps, battles or places of interest. Click the region's map to place it.</div>` : ""}</div>`;
-  if (r.gov) html += `<div class="region"><h5>The town</h5><dl><dt>Governance</dt><dd>${esc(r.gov)}</dd><dt>Economy</dt><dd>${esc(r.econ)}</dd><dt>Tensions</dt><dd>${esc(r.tens)}</dd></dl></div>`;
-  if (r.orbit && r.orbit.length) html += `<div><h5>Regional orbit</h5><div class="chips">${r.orbit.map(o => `<span class="chip">${esc(o)}</span>`).join("")}</div></div>`;
-  html += regionStory(r);
+  };
+  const nThreats = present.length + th.length;
+  let tb = (editing ? EVIL_ORDER : present).map(evilRow).join("");
+  if (editing) tb += `<div class="btnrow" style="margin-top:8px"><label class="small" for="st-sel">Region condition</label><select id="st-sel" class="btn">${["none", ...Object.keys(STATUSES)].map(s => `<option value="${s}" ${(here.status || "none") === s ? "selected" : ""}>${s === "none" ? "Holding (clear)" : STATUSES[s]}</option>`).join("")}</select></div><div class="note">Steppers here set region-wide strength. To place a force or a condition at one place, open the region's map and click the place. Changes go into a draft event in the Story log; nothing is saved until you add it to the story.</div>`;
+  tb += th.length ? `<h5 style="margin-top:8px">Lesser evils and other threats</h5>${threatRows(th, r.id, editing)}` : "";
+  if (!tb) tb = `<div class="muted small">No threats recorded here in this year.</div>`;
+  if (editing) tb += `<div class="btnrow" style="margin-top:6px"><button type="button" class="btn" data-addthr="">+ Add a lesser evil or threat</button></div>`;
+  html += acc("threats", `Threats here (${nThreats})`, tb, nThreats > 0);
+  // Key events, works in progress first
+  const mks = Object.values(here.marks).sort((a, b) => (b.icon === "works") - (a.icon === "works"));
+  html += acc("marks", `Key events (${mks.length})`, `${markRows(mks, r.id, editing) || `<div class="muted small">No key events here in this year.</div>`}${mks.length && !inView ? `<div class="note">Open ${esc(r.name)}'s map to see where each one is.</div>` : ""}${editing ? `<div class="btnrow" style="margin-top:6px"><button type="button" class="btn" data-addmark="">+ Key event on the map</button></div><div class="note">Mark battles, camps, discoveries, deaths, mysteries or works in progress. Click the region's map to place it.</div>` : ""}`, false);
+  const pl = placesAround(r, st);
+  if (pl) html += acc("places", `Places around ${esc(r.name)} (${pl.n})`, pl.html, false);
+  else if (r.orbit && r.orbit.length) html += acc("places", `Places around ${esc(r.name)} (${r.orbit.length})`, `<div class="chips">${r.orbit.map(o => `<span class="chip">${esc(o)}</span>`).join("")}</div>`, false);
+  if (r.gov) html += acc("town", "The town", `<dl><dt>Governance</dt><dd>${esc(r.gov)}</dd><dt>Economy</dt><dd>${esc(r.econ)}</dd><dt>Tensions</dt><dd>${esc(r.tens)}</dd></dl>`, false);
+  const rs = regionStory(r);
+  html += acc("story", rs.title, rs.body, false);
+  // Tools for the NST Team and the NST Lead
+  if (inView && isNST()) {
+    const nt = S.settings.notice || {};
+    html += acc("notice", "Map notice", `<div class="notebox"><label class="ck"><input type="checkbox" id="mn-show" ${noticeOn(r.id) || !nt.text ? "checked" : ""}> Show the notice on ${esc(r.name)}'s map</label>
+      <label class="lbl" for="mn-text">Notice on every region map still being updated</label><input id="mn-text" value="${esc(nt.text ?? NOTICE_TEXT)}" placeholder="Leave empty to hide it everywhere">
+      <div class="btnrow"><button type="button" class="btn" id="mn-save">Save notice</button></div></div>`, false);
+  }
+  if (isLead()) {
+    const o = S.settings.regions?.[r.id] || {};
+    html += acc("location", "Location details · NST Lead", `<div class="notebox"><label class="lbl" for="ld-name">Name on the map</label><input id="ld-name" value="${esc(r.name)}">
+      <label class="lbl" for="ld-blurb">Description</label><textarea id="ld-blurb">${esc(r.blurb || "")}</textarea>
+      <div class="btnrow"><button type="button" class="btn primary" id="ld-save">Save</button>${o.name || o.blurb ? `<button type="button" class="btn" id="ld-reset">Back to the original</button>` : ""}</div>
+      <div class="note">Renames this place everywhere on the map. To rename a place on a region's map, zoom in, press Edit sites and click it.</div></div>`, false);
+  }
+  if (isLead() && !S.usingFallback && !S.draft) {
+    const hv = hoverTargets(r.id), pick = hv.find(h => h.story.key === S.hoverPick) || hv[0];
+    if (pick) html += acc("hover", "Hover text · NST Lead", `<div class="notebox"><div class="note">What players read when they hover a threat here. Your text stays until the next entry changes that threat, then the automatic text takes over again.</div>
+      <label class="lbl" for="hv-pick">Threat</label><select id="hv-pick">${hv.map(h => opt(h.story.key, h.label + (h.story.own ? " (your text)" : ""), pick.story.key)).join("")}</select>
+      <label class="lbl" for="hv-text">Text</label><textarea id="hv-text" rows="5">${esc(pick.story.text)}</textarea>
+      <div class="btnrow"><button type="button" class="btn primary" id="hv-save">Save text</button>${pick.story.own ? `<button type="button" class="btn" id="hv-auto">Use the automatic text</button>` : ""}</div></div>`, false);
+  }
   pane.innerHTML = html;
 }
 
@@ -760,7 +893,8 @@ function nowBox(r, st, here) {
   const o = S.settings.danger?.[r.id];
   let html = `<div class="nowbox"><h5>Right now</h5>${dangerGauge(d.lv)}<div><b class="dname" style="color:${DANGER[d.lv].color}">${DANGER[d.lv].name}</b>${d.set ? ` <span class="small muted">set by the NST Team</span>` : ""}</div>
     <p style="margin:4px 0 0">${esc(d.feel)}</p>
-    <div class="small muted" style="margin-top:4px">${d.why.length ? "Why: " + esc(d.why.join(" · ")) : "No threats here."}</div>
+    <div class="small muted" style="margin-top:4px">${d.why.length ? "Why: " + esc(d.why.join(" · ")) : "No threats recorded here."}</div>
+    <details class="dkey-acc"><summary>What do the levels mean?</summary>${dangerKey()}</details>
     ${here.status ? `<div class="small" style="margin-top:6px"><span class="pill st-${here.status}">${STATUSES[here.status]}</span>${since ? ` since ${esc(since.title || "an untitled event")}${since.when ? " (" + esc(since.when) + ")" : ""}` : ""}</div>` : ""}
     <div class="lbl" style="margin-top:8px">Latest events</div>${recent.length ? `<div class="hist">${recent.map(i => `<button type="button" data-jump="${i}"><b>${esc(EV[i].title || "Untitled event")}</b>${EV[i].when ? ` <span class="muted">· ${esc(EV[i].when)}</span>` : ""}</button>`).join("")}</div>` : `<div class="small muted">Nothing has happened here yet.</div>`}`;
   if (isNST()) {
@@ -795,10 +929,10 @@ function stepTier(evil, d, site) {
   claimChapter(dr, id);
   refreshAll(false);
 }
-function setStatus(v) {
-  const dr = ensureDraft(); const id = S.selected;
-  const ex = dr.changes.find(c => c.type === "status" && c.region === id);
-  if (ex) ex.status = v; else dr.changes.push({ type: "status", region: id, status: v, note: "" });
+function setStatus(v, site) {
+  const dr = ensureDraft(); const id = S.selected; site = site || "";
+  const ex = dr.changes.find(c => c.type === "status" && c.region === id && (c.site || "") === site);
+  if (ex) ex.status = v; else dr.changes.push({ type: "status", region: id, site, status: v, note: "" });
   claimChapter(dr, id);
   refreshAll(false);
 }
@@ -811,13 +945,13 @@ function addThreat(site) {
   S.tab = "log"; refreshAll(false); toast("Fill in the threat in the draft below");
 }
 const newMid = () => "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-/* Start placing a pinpoint: the next click on the region's map sets where it goes. */
+/* Start placing a key event: the next click on the region's map sets where it goes. */
 function startPlacing(ci) {
   const id = ci != null ? S.draft?.changes[ci]?.region : S.selected;
   if (!id || !R[id]) return;
   S.placing = { ci: ci ?? null };
   if (RV.id !== id) openRegion(id); else { renderRegionView({ fresh: false }); renderSide(); }
-  toast("Click the map to place the pinpoint");
+  toast("Click the map to place the key event");
 }
 function placeMark(site, x, y) {
   const dr = ensureDraft(), id = RV.id;
@@ -826,11 +960,11 @@ function placeMark(site, x, y) {
   c.region = id;
   if (site) Object.assign(c, { site, x: null, y: null }); else Object.assign(c, { site: "", x: +x.toFixed(4), y: +y.toFixed(4) });
   claimChapter(dr, id);
-  S.placing = null; S.tab = "log"; refreshAll(false); toast("Name the pinpoint in the draft");
+  S.placing = null; S.tab = "log"; refreshAll(false); toast("Name the key event in the draft");
 }
 function addMark(site) {
   const id = S.selected; if (!id) return;
-  if (site) { const dr = ensureDraft(), c = freshChange("mark", id); c.site = site; dr.changes.push(c); claimChapter(dr, id); S.tab = "log"; refreshAll(false); toast("Name the pinpoint in the draft"); return; }
+  if (site) { const dr = ensureDraft(), c = freshChange("mark", id); c.site = site; dr.changes.push(c); claimChapter(dr, id); S.tab = "log"; refreshAll(false); toast("Name the key event in the draft"); return; }
   startPlacing(null);
 }
 function editMark(mid, gone) {
@@ -840,7 +974,7 @@ function editMark(mid, gone) {
   if (ex) { if (gone) ex.remove = true; }
   else dr.changes.push({ type: "mark", mid, icon: m.icon, label: m.label, region: id, site: m.site || "", x: m.x, y: m.y, note: m.note || "", ...(gone ? { remove: true } : {}) });
   claimChapter(dr, id);
-  if (!gone) { S.tab = "log"; toast("Change the pinpoint in the draft below"); }
+  if (!gone) { S.tab = "log"; toast("Change the key event in the draft below"); }
   refreshAll(false);
 }
 function editThreat(tid, gone) {
@@ -880,8 +1014,8 @@ function draftWarnings(dr) {
       if (c.kind === "other" && !String(c.name || "").trim()) out.push({ t: "Give this threat a name so players and other chapters can tell it apart." });
     }
     if (c.type === "mark" && !c.remove) {
-      if (!String(c.label || "").trim()) out.push({ t: "Give the pinpoint a name, so players can tell what it marks." });
-      if (!c.site && c.x == null && !findMark(running, c.mid)) out.push({ t: "This pinpoint has no spot yet. Press Place on the map, or pick a site, or it shows as region-wide." });
+      if (!String(c.label || "").trim()) out.push({ t: "Give the key event a name, so players can tell what it marks." });
+      if (!c.site && c.x == null && !findMark(running, c.mid)) out.push({ t: "This key event has no spot yet. Press Place on the map, or pick a site, or it shows as region-wide." });
     }
     running = applyEvent(running, { changes: [c] });
   }
@@ -897,12 +1031,12 @@ function siteOptions(region, sel) { return opt("", "Region-wide (no site)", sel)
 function evilOptions(sel) { return EVIL_ORDER.map(k => opt(k, EVILS[k].short, sel)).join(""); }
 function tierOptions(sel, min = 0, max = 5) { return TIERS.filter(t => t.n >= min && t.n <= max).map(t => opt(t.n, `${t.n} · ${t.name}`, +sel)).join(""); }
 function changeEditor(c, i) {
-  const typeSel = `<select data-ci="${i}" data-f="type" aria-label="Kind of change">${[["set", "Set presence"], ["move", "Advance / move"], ["clash", "Clash between evils"], ["status", "Region condition"], ["threat", "Lesser evil or other threat"], ["mark", "Pinpoint or marker"]].map(([v, l]) => opt(v, l, c.type)).join("")}</select>`;
+  const typeSel = `<select data-ci="${i}" data-f="type" aria-label="Kind of change">${[["set", "Set presence"], ["move", "Advance / move"], ["clash", "Clash between evils"], ["status", "Condition"], ["threat", "Lesser evil or other threat"], ["mark", "Key event"]].map(([v, l]) => opt(v, l, c.type)).join("")}</select>`;
   let body = "";
   if (c.type === "set") body = `<select data-ci="${i}" data-f="evil" aria-label="Evil">${evilOptions(c.evil)}</select><select data-ci="${i}" data-f="tier" aria-label="Tier">${tierOptions(c.tier)}</select><select data-ci="${i}" data-f="region" aria-label="Region">${regionOptions(c.region)}</select><select data-ci="${i}" data-f="site" aria-label="Site">${siteOptions(c.region, c.site || "")}</select>${!c.site && !+c.tier ? `<label class="ck"><input type="checkbox" data-ci="${i}" data-f="all" ${c.all ? "checked" : ""}> Also clear it from every site in the region</label>` : ""}`;
   if (c.type === "move") body = `<select data-ci="${i}" data-f="evil" aria-label="Evil">${evilOptions(c.evil)}</select><select data-ci="${i}" data-f="tier" aria-label="Arriving tier">${tierOptions(c.tier || 1, 1)}</select><select data-ci="${i}" data-f="from" aria-label="From">${regionOptions(c.from)}</select><select data-ci="${i}" data-f="fromSite" aria-label="From site">${siteOptions(c.from, c.fromSite || "")}</select><select data-ci="${i}" data-f="to" aria-label="To">${regionOptions(c.to)}</select><select data-ci="${i}" data-f="toSite" aria-label="To site">${siteOptions(c.to, c.toSite || "")}</select><label class="ck"><input type="checkbox" data-ci="${i}" data-f="keep" ${c.keep ? "checked" : ""}> Keep a force where it came from</label>`;
   if (c.type === "clash") body = `<select data-ci="${i}" data-f="a" aria-label="First evil">${evilOptions(c.a)}</select><select data-ci="${i}" data-f="b" aria-label="Second evil">${evilOptions(c.b)}</select><select data-ci="${i}" data-f="region" aria-label="Where">${regionOptions(c.region)}</select><select data-ci="${i}" data-f="site" aria-label="Site">${siteOptions(c.region, c.site || "")}</select><input class="full" data-ci="${i}" data-f="note" placeholder="What happened between them" value="${esc(c.note || "")}">`;
-  if (c.type === "status") body = `<select data-ci="${i}" data-f="region" aria-label="Region">${regionOptions(c.region)}</select><select data-ci="${i}" data-f="status" aria-label="Condition">${["none", ...Object.keys(STATUSES)].map(s => opt(s, s === "none" ? "Holding (clear)" : STATUSES[s], c.status || "none")).join("")}</select><input class="full" data-ci="${i}" data-f="note" placeholder="Short note (optional)" value="${esc(c.note || "")}">`;
+  if (c.type === "status") body = `<select data-ci="${i}" data-f="region" aria-label="Region">${regionOptions(c.region)}</select><select data-ci="${i}" data-f="site" aria-label="Which place">${siteOptions(c.region, c.site || "").replace("Region-wide (no site)", "The whole region")}</select><select data-ci="${i}" data-f="status" aria-label="Condition">${["none", ...Object.keys(STATUSES)].map(s => opt(s, s === "none" ? "Holding (clear)" : STATUSES[s], c.status || "none")).join("")}</select><input class="full" data-ci="${i}" data-f="note" placeholder="Short note (optional)" value="${esc(c.note || "")}">`;
   if (c.type === "threat") {
     const before = draftBaseState(), existing = findThreat(before, c.tid);
     const pick = `<select class="full" data-ci="${i}" data-f="tid" aria-label="Which threat">${opt("__new", "A new threat", existing ? "" : "__new")}${allThreats(before).map(t => opt(t.tid, `${threatName(t)} (${R[t.region].name})`, c.tid)).join("")}</select>`;
@@ -917,19 +1051,20 @@ function changeEditor(c, i) {
   }
   if (c.type === "mark") {
     const before = draftBaseState(), existing = findMark(before, c.mid);
-    const pick = `<select class="full" data-ci="${i}" data-f="mid" aria-label="Which pinpoint">${opt("__new", "A new pinpoint", existing ? "" : "__new")}${allMarks(before).map(m => opt(m.mid, `${markName(m)} (${R[m.region].name})`, c.mid)).join("")}</select>`;
+    const pick = `<select class="full" data-ci="${i}" data-f="mid" aria-label="Which key event">${opt("__new", "A new key event", existing ? "" : "__new")}${allMarks(before).map(m => opt(m.mid, `${markName(m)} (${R[m.region].name})`, c.mid)).join("")}</select>`;
     const where = (c.x != null ? opt("__xy", "Placed on the map", "__xy") : "") + siteOptions(c.region, c.x != null ? "__xy" : c.site || "");
-    body = `${pick}<select data-ci="${i}" data-f="icon" aria-label="Kind of pinpoint">${Object.keys(MARKS).map(k => opt(k, MARKS[k].glyph.replace("\uFE0E", "") + " " + MARKS[k].name, c.icon)).join("")}</select><select data-ci="${i}" data-f="region" aria-label="Region">${regionOptions(c.region)}</select>
+    body = `${pick}<select data-ci="${i}" data-f="icon" aria-label="Kind of key event">${Object.keys(MARKS).map(k => opt(k, MARKS[k].glyph.replace("\uFE0E", "") + " " + MARKS[k].name, c.icon)).join("")}</select><select data-ci="${i}" data-f="region" aria-label="Region">${regionOptions(c.region)}</select>
       <input class="full" data-ci="${i}" data-f="label" placeholder="Name, e.g. The burned chapel" value="${esc(c.label || "")}">
       <select data-ci="${i}" data-f="site" aria-label="Where">${where}</select><button type="button" class="btn" data-placemark="${i}">Place on the map</button>
       <input class="full" data-ci="${i}" data-f="note" placeholder="What happened or what's here" value="${esc(c.note || "")}">
+      ${c.icon === "works" ? `<input type="number" min="0" max="100" step="5" data-ci="${i}" data-f="progress" placeholder="Progress, 0 to 100" aria-label="Progress in percent" value="${esc(c.progress ?? "")}"><input data-ci="${i}" data-f="stage" placeholder="Stage, e.g. Foundations laid" aria-label="Stage" value="${esc(c.stage || "")}">` : ""}
       ${untilSelect(c, i)}
       <textarea class="full backstage" data-ci="${i}" data-f="backstage" placeholder="Behind the curtain (NST Team and story teams only)" aria-label="Behind the curtain notes">${esc(c.backstage || "")}</textarea>
       ${existing ? `<label class="ck"><input type="checkbox" data-ci="${i}" data-f="remove" ${c.remove ? "checked" : ""}> Clear it from the map</label>` : ""}`;
   }
   return `<div class="chg"><div class="full" style="padding-right:22px">${typeSel}</div>${body}<button type="button" class="x" data-delc="${i}" aria-label="Remove this change">×</button></div>`;
 }
-/* How long a threat or pinpoint stays: until an entry removes it, or it fades once the story moves past a year. */
+/* How long a threat or key event stays: until an entry removes it, or it fades once the story moves past a year. */
 function untilSelect(c, i) {
   const from = +(S.draft?.turn ?? openTurnKey()), keys = allTurnKeys().filter(k => k >= from), next = Math.max(...allTurnKeys(), from) + 1;
   const opts = opt("", "Stays until an entry removes it", String(c.until ?? "")) + keys.map(k => opt(String(k), `Fades after ${turnName(k)}`, String(c.until ?? ""))).join("") + opt(String(next), "Fades after next year", String(c.until ?? ""));
@@ -966,7 +1101,7 @@ function renderLog() {
         <div class="field backstage"><label class="lbl" for="d-back">Behind the curtain · NST Team and story teams only</label><textarea id="d-back" placeholder="Where this is heading: hooks, secrets, what comes next. Players never see this.">${esc(dr.backstage || "")}</textarea></div>
         <div class="lbl">Changes to the map</div>
         ${dr.changes.map(changeEditor).join("") || `<div class="note">No changes yet. Add one below, or open a region on the map and use its steppers.</div>`}
-        <div class="btnrow"><button type="button" class="btn" data-addc="set">+ Presence</button><button type="button" class="btn" data-addc="move">+ Advance</button><button type="button" class="btn" data-addc="clash">+ Clash</button><button type="button" class="btn" data-addc="status">+ Condition</button><button type="button" class="btn" data-addc="threat">+ Lesser evil or threat</button><button type="button" class="btn" data-addc="mark">+ Pinpoint</button></div>
+        <div class="btnrow"><button type="button" class="btn" data-addc="set">+ Presence</button><button type="button" class="btn" data-addc="move">+ Advance</button><button type="button" class="btn" data-addc="clash">+ Clash</button><button type="button" class="btn" data-addc="status">+ Condition</button><button type="button" class="btn" data-addc="threat">+ Lesser evil or threat</button><button type="button" class="btn" data-addc="mark">+ Key event</button></div>
         ${warns.length ? `<div class="warns">${warns.map(w => `<div class="${w.hard ? "hard" : ""}">${esc(w.t)}</div>`).join("")}</div>` : ""}
         ${dr.clash ? `<div class="warns"><div class="hard">${esc(dr.clash)} saved a change to this entry while you were editing it. To keep theirs, press Discard and open the entry again. To replace it with yours, press the button below.</div></div><div class="btnrow"><button type="button" class="btn" id="d-force">Replace their version with mine</button></div>` : ""}
         ${blocked ? `<div class="note">This needs the NST Team. Discard it, or ask Brett or Andrew to record it.</div>` : ""}
@@ -1057,6 +1192,8 @@ async function saveSetting(key, value, done) {
    Only the narrative (year, title, when, chapter and summary), which is what players come for.
    On the whole map it follows the whole story; in a region it follows that region's own beats. */
 S.fsStoryOff = false; try { S.fsStoryOff = localStorage.getItem("alwm.fsStory") === "off"; } catch (e) {}
+const FS_FEED = 4;
+let fsLast = null;
 function renderFsStory() {
   const box = $("fs-now"); if (!box) return;
   const region = RV.id && R[RV.id] ? R[RV.id] : null;
@@ -1064,12 +1201,17 @@ function renderFsStory() {
   const at = steps ? steps.filter(i => i <= S.idx).pop() : S.idx;
   const ev = at != null ? EV[at] : null;
   $("fs-label").textContent = region ? `${region.name}'s story` : "The story";
-  if (!ev) box.innerHTML = `<p class="muted">${region ? "Nothing has happened here yet." : "No story events yet."}</p>`;
+  if (!ev) { box.innerHTML = `<p class="muted">${region ? "Nothing has happened here yet." : "No story events yet."}</p>`; fsLast = null; }
   else {
-    const ch = ev.chapter && R[ev.chapter] ? R[ev.chapter].name : "National";
-    box.innerHTML = `<div class="lbl">${esc(turnName(turnKey(ev)))}</div><h3>${esc(ev.title || "Untitled event")}</h3>
-      <div class="meta small muted">${esc(ev.when || "")}${ev.when ? " · " : ""}${esc(ch)}${ev.example ? ` <span class="pill ex">Demo</span>` : ""}</div>${ev.summary ? `<p>${esc(ev.summary)}</p>` : ""}`;
-    box.scrollTop = 0;
+    // A running feed: the newest entry on top, earlier ones in this Year pushed down and fading out.
+    const tk = turnKey(ev), pool = (steps || EV.map((_, i) => i)).filter(i => i <= at && turnKey(EV[i]) === tk);
+    const list = pool.slice(-FS_FEED).reverse();
+    const isNew = fsLast != null && at > fsLast && turnKey(EV[fsLast]) === tk;
+    box.innerHTML = `<div class="lbl fs-year">${esc(turnName(tk))}</div><div class="fs-feed">${list.map((i, k) => {
+      const e = EV[i], ch = e.chapter && R[e.chapter] ? R[e.chapter].name : "National";
+      return `<article class="fe f${k}${k === 0 && isNew ? " in" : ""}"><h3>${esc(e.title || "Untitled event")}</h3><div class="meta">${esc(e.when || "")}${e.when ? " · " : ""}${esc(ch)}${e.example ? ` <span class="pill ex">Demo</span>` : ""}</div>${e.summary ? `<p>${esc(e.summary)}</p>` : ""}</article>`;
+    }).join("")}</div>`;
+    box.scrollTop = 0; fsLast = at;
   }
   if (steps) {
     const prev = steps.filter(i => i < S.idx).pop(), next = steps.find(i => i > S.idx);
@@ -1090,12 +1232,86 @@ function fsStep(d) {
 $("fs-prev").onclick = () => fsStep(-1);
 $("fs-next").onclick = () => fsStep(1);
 $("fs-play").onclick = () => { S.playing ? stop() : play(); renderFsStory(); };
+/* ---------- Immersive story: the map fills the screen and glides to each event in turn ---------- */
+const IMM = { on: false, playing: false, timer: null, ownFS: false, i: 0 };
+/* The view for one event: the regions it touches (including where an advance came from), at about half the
+   whole map, so arrows from neighbouring regions stay in frame. National events with no region show everything. */
+function immView(ev) {
+  const ids = new Set();
+  if (ev.chapter && R[ev.chapter]) ids.add(ev.chapter);
+  for (const c of ev.changes || []) for (const k of ["region", "to", "from", "a"]) if (typeof c[k] === "string" && R[c[k]]) ids.add(c[k]);
+  const box = svg.getBoundingClientRect(), ar = box.width ? box.height / box.width : H / W;
+  const fullW = Math.max(W, H / ar);
+  if (!ids.size) return { x: (W - fullW) / 2, y: (H - fullW * ar) / 2, w: fullW, h: fullW * ar };
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  ids.forEach(id => { const [x, y] = posOf(id); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); });
+  let w = Math.max(fullW / 2, x1 - x0 + 320, (y1 - y0 + 320) / ar); w = Math.min(w, fullW);
+  const h = w * ar, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  // Sit the event a little above centre, clear of the caption card at the bottom.
+  return { x: cx - w / 2, y: cy - h * .4, w, h };
+}
+function immCard(ev, i) {
+  const ch = ev.chapter && R[ev.chapter] ? R[ev.chapter].name : "National";
+  const last = i >= EV.length - 1;
+  $("imm-card").innerHTML = `<div class="lbl">${esc(turnName(turnKey(ev)))}</div><h2>${esc(ev.title || "Untitled event")}</h2><div class="meta">${esc(ev.when || "")}${ev.when ? " · " : ""}${esc(ch)}</div>${ev.summary ? `<p>${esc(ev.summary)}</p>` : ""}${last && !IMM.playing ? `<div class="imm-end">That's the story so far.</div>` : ""}`;
+  $("imm-card").classList.remove("out");
+  $("imm-count").textContent = `${i + 1} of ${EV.length}`;
+  $("imm-prev").disabled = i <= 0; $("imm-next").disabled = last;
+  $("imm-play").textContent = IMM.playing ? "❚❚" : last ? "↻" : "▶";
+  $("imm-play").setAttribute("aria-label", IMM.playing ? "Pause" : last ? "Watch again" : "Play");
+}
+function immShow(i) {
+  i = Math.max(0, Math.min(EV.length - 1, i)); IMM.i = i;
+  clearTimeout(IMM.timer);
+  const ev = EV[i], target = immView(ev);
+  $("imm-card").classList.add("out");
+  const done = () => {
+    if (!IMM.on || IMM.i !== i) return;
+    goTo(i, true);
+    if (IMM.playing && i >= EV.length - 1) IMM.playing = false;
+    immCard(ev, i);
+    if (IMM.playing) IMM.timer = setTimeout(() => immShow(i + 1), 5500 + Math.min(9000, (ev.summary || "").length * 45));
+  };
+  if (reduced) { S.vb = target; applyVB(); done(); } else animateVB(target, 1500, done);
+}
+function immEnter() {
+  if (!EV.length || IMM.on) return;
+  if (S.draft && S.draft.changes.length) { toast("Finish or discard the draft to watch the story"); return; }
+  stop(); S.draft = null; tip.hidden = true; showTips(-1);
+  if (RV.id) { RV.back = null; closeRegion(); }
+  const w = $("mapwrap");
+  IMM.on = true; IMM.playing = true; IMM.ownFS = !w.classList.contains("fs");
+  if (IMM.ownFS) toggleFS();
+  w.classList.add("imm"); $("imm-card").hidden = false; $("imm-bar").hidden = false;
+  // From the start of the Year being viewed, or from where the person stepped back to.
+  const t = TURNS[turnIndexOf(S.idx)];
+  const start = S.idx >= EV.length - 1 && t ? t.first : S.idx;
+  requestAnimationFrame(() => immShow(start));
+}
+function immExit() {
+  if (!IMM.on) return;
+  IMM.on = false; IMM.playing = false; clearTimeout(IMM.timer);
+  const w = $("mapwrap"); w.classList.remove("imm"); $("imm-card").hidden = true; $("imm-bar").hidden = true;
+  if (IMM.ownFS && w.classList.contains("fs")) toggleFS();
+  S.vb = { x: 0, y: 0, w: W, h: H }; applyVB(); renderChrome();
+}
+function immToggle() {
+  if (IMM.playing) { IMM.playing = false; clearTimeout(IMM.timer); immCard(EV[IMM.i], IMM.i); return; }
+  IMM.playing = true;
+  if (IMM.i >= EV.length - 1) { const t = TURNS[turnIndexOf(IMM.i)]; immShow(t ? t.first : 0); }
+  else immShow(IMM.i + 1);
+}
+function immStep(d) { IMM.playing = false; immShow(IMM.i + d); }
+$("tl-imm").onclick = immEnter; $("fs-imm").onclick = immEnter;
+$("imm-exit").onclick = immExit; $("imm-play").onclick = immToggle;
+$("imm-prev").onclick = () => immStep(-1); $("imm-next").onclick = () => immStep(1);
 function setFsStory(off) { S.fsStoryOff = off; try { localStorage.setItem("alwm.fsStory", off ? "off" : "on"); } catch (e) {} $("mapwrap").classList.toggle("story-off", off); }
 $("fs-story-hide").onclick = () => setFsStory(true);
 $("fs-story-show").onclick = () => setFsStory(false);
 
 /* ---------- Full screen ---------- */
 function setFS(on) {
+  if (!on && IMM.on) { IMM.ownFS = false; immExit(); }
   $("mapwrap").classList.toggle("fs", on);
   $("mapwrap").classList.toggle("story-off", S.fsStoryOff); renderFsStory();
   document.body.classList.toggle("fs-on", on);
@@ -1181,7 +1397,12 @@ document.addEventListener("click", async e => {
   if (d.openreg) { openRegion(d.openreg); return; }
   if (d.closereg) { closeRegion(); return; }
   if (d.unsite) { S.site = null; renderRegionView({ fresh: false }); renderSide(); return; }
-  if (d.jump) { stop(); if (S.draft && !S.draft.changes.length) S.draft = null; goTo(+d.jump, true); return; }
+  if (d.jump) { stop(); if (S.draft && !S.draft.changes.length) S.draft = null; const was = S.idx; goTo(+d.jump, true); const e2 = EV[S.idx]; if (e2 && S.idx !== was) toast(`Timeline moved to ${e2.title || "an untitled entry"} (${turnName(turnKey(e2))})`); return; }
+  if (d.now) { stop(); goTo(EV.length - 1, false); return; }
+  if (d.tip !== undefined) { showTips(+d.tip); return; }
+  if (t.id === "help-btn") { showTips(0); return; }
+  if (d.storyall) { S.storyAll = !S.storyAll; renderSide(); return; }
+  if (d.gosite) { const reg = S.selected; if (RV.id !== reg) openRegion(reg, false); S.site = d.gosite; S.pendingSite = null; renderRegionView({ fresh: false }); renderSide(); return; }
   if (d.step) { stepTier(d.step, +d.d, d.site || null); return; }
   if (d.addthr !== undefined) { addThreat(d.addthr); return; }
   if (d.addclash) { const dr = ensureDraft(); dr.changes.push(freshChange("clash", S.selected)); claimChapter(dr, S.selected); S.tab = "log"; refreshAll(false); return; }
@@ -1271,6 +1492,13 @@ async function doSignIn() {
 }
 document.addEventListener("keydown", e => {
   if (e.key === "Enter" && e.target.id === "code-in") { doSignIn(); return; }
+  if (IMM.on) {
+    if (e.key === "Escape") { immExit(); return; }
+    if (e.key === " ") { e.preventDefault(); immToggle(); return; }
+    if (e.key === "ArrowRight") { immStep(1); return; }
+    if (e.key === "ArrowLeft") { immStep(-1); return; }
+    return;
+  }
   if (e.key === "Escape") {
     if (!$("pop").hidden) { $("pop").hidden = true; return; }
     if (S.placing) { S.placing = null; renderRegionView({ fresh: false }); return; }
@@ -1295,8 +1523,11 @@ document.addEventListener("input", e => {
 });
 document.addEventListener("change", async e => {
   const t = e.target;
-  if ((t.id && t.id.startsWith("ly-")) || t.id === "rv-names") { try { const o = {}; document.querySelectorAll(".layers input, #rv-names").forEach(i => o[i.id] = i.checked); localStorage.setItem("alwm.layers", JSON.stringify(o)); } catch (x) {} renderMap({ fresh: false }); return; }
+  if (t.dataset.mirror) $(t.dataset.mirror).checked = t.checked;
+  if ((t.id && t.id.startsWith("ly-")) || t.id === "rv-names" || t.dataset.mirror) { try { const o = {}; document.querySelectorAll("#layers input, #rv-names").forEach(i => o[i.id] = i.checked); localStorage.setItem("alwm.layers", JSON.stringify(o)); } catch (x) {} renderMap({ fresh: false }); return; }
+  if (t.id === "rv-siege") { try { localStorage.setItem("alwm.rvSiege", t.value); } catch (x) {} renderRegionView({ fresh: false }); return; }
   if (t.id === "st-sel") { setStatus(t.value); return; }
+  if (t.id === "sst-sel") { setStatus(t.value, S.site); return; }
   if (t.id === "log-filter") { S.logFilter = t.value; renderSide(); return; }
   if (t.id === "hv-pick") { S.hoverPick = t.value; renderSide(); return; }
   if (t.id === "turn-pick") { $("turn-label").value = turnLabel(+t.value); $("turn-label").placeholder = `Year ${turnNo(+t.value)}`; return; }
@@ -1315,7 +1546,7 @@ document.addEventListener("change", async e => {
     else if (f === "site" && c.type === "mark") { if (t.value !== "__xy") Object.assign(c, { site: t.value, x: null, y: null, wide: !t.value }); }
     else if (f === "mid") {
       if (t.value === "__new") Object.assign(c, { mid: newMid(), label: "", remove: false });
-      else { const st = draftBaseState(), rid = findMark(st, t.value), old = st[rid].marks[t.value]; Object.assign(c, { mid: t.value, icon: old.icon, label: old.label, backstage: old.backstage || "", region: rid, site: old.site || "", x: old.x, y: old.y, note: old.note || "" }); }
+      else { const st = draftBaseState(), rid = findMark(st, t.value), old = st[rid].marks[t.value]; Object.assign(c, { mid: t.value, icon: old.icon, label: old.label, backstage: old.backstage || "", region: rid, site: old.site || "", x: old.x, y: old.y, note: old.note || "", progress: old.progress ?? "", stage: old.stage || "" }); }
     }
     else if (f === "from") { c.from = t.value; c.fromSite = ""; }
     else if (f === "to") { c.to = t.value; c.toSite = ""; }
@@ -1485,5 +1716,7 @@ $("layers").open = false;
   afterAuth(false);
   const rg = PARAMS.get("region");
   if (rg && R[rg]) openRegion(rg, false);
+  let seen = false; try { seen = localStorage.getItem("alwm.tips") === "1"; } catch (e) { seen = true; }
+  if (!EMBED && !seen) setTimeout(() => { if (!document.querySelector(".coach")) showTips(0); }, 1200);
 })();
 })();

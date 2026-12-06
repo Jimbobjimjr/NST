@@ -11,6 +11,7 @@
         <button type="button" data-layer="story">Story team</button>
         <button type="button" data-layer="nst">NST Team</button>
       </div>
+      <button type="button" class="btn big help-btn" id="help-btn" aria-label="How to use the map" title="How to use the map">?</button>
       <button type="button" class="btn big" id="share-btn" aria-haspopup="dialog">Embed</button>
       <button type="button" class="btn big" id="who-btn" aria-haspopup="dialog" hidden>Rep sign in</button>
       <a class="btn big fullmap" id="fullmap" target="_blank" rel="noopener">Open full map ↗</a>
@@ -25,7 +26,7 @@
       <label><input type="checkbox" id="ly-routes" checked> Trade roads and sea lanes</label>
       <label><input type="checkbox" id="ly-trails" checked> Past movements</label>
       <label><input type="checkbox" id="ly-threats" checked> Lesser evils and other threats</label>
-      <label><input type="checkbox" id="ly-marks" checked> Pinpoints</label>
+      <label><input type="checkbox" id="ly-marks" checked> Key events</label>
       <label><input type="checkbox" id="ly-danger" checked> Danger level on towns</label>
       <label><input type="checkbox" id="ly-cal" checked> Next event dates</label>
       <label><input type="checkbox" id="ly-names"> Extra name labels</label>
@@ -48,7 +49,15 @@
         <button type="button" class="btn big" id="rv-back">← Whole map</button>
         <div class="rv-title"><div class="lbl" id="rv-band"></div><h2 id="rv-name"></h2></div>
         <span id="rv-status"></span>
-        <label><input type="checkbox" id="rv-names"> All site names</label>
+        <details class="layers rv-layers" id="rv-layers">
+          <summary>Show on this map</summary>
+          <div class="rv-menu">
+          <label><input type="checkbox" id="rv-names"> Place names</label>
+          <label><input type="checkbox" id="rv-marks" data-mirror="ly-marks" checked> Key events</label>
+          <label><input type="checkbox" id="rv-threats" data-mirror="ly-threats" checked> Lesser evils and other threats</label>
+          <label class="sel">Condition overlay <select id="rv-siege"><option value="light">Light</option><option value="full">Full</option><option value="off">Off</option></select></label>
+          </div>
+        </details>
       </div>
       <div class="rv-notice" id="rv-notice" role="note" hidden></div>
       <div class="rv-stage" id="rv-stage">
@@ -71,18 +80,29 @@
         <button type="button" id="fs-play" class="play" aria-label="Play the story">▶</button>
         <button type="button" id="fs-next" aria-label="Next">▶︎|</button>
         <span class="small muted" id="fs-count"></span>
+        <button type="button" id="fs-imm" class="imm-btn" title="Watch the story full screen, the map moving to each event">⛶ Immersive</button>
       </div>
     </aside>
     <button type="button" class="btn big fs-story-show" id="fs-story-show">Show the story</button>
+    <div class="imm-card" id="imm-card" hidden aria-live="polite"></div>
+    <div class="imm-bar" id="imm-bar" hidden>
+      <button type="button" id="imm-prev" aria-label="Previous event">◀</button>
+      <button type="button" id="imm-play" class="play" aria-label="Pause">❚❚</button>
+      <button type="button" id="imm-next" aria-label="Next event">▶︎|</button>
+      <span id="imm-count"></span>
+      <button type="button" id="imm-exit" class="imm-x">Exit ✕</button>
+    </div>
     <div class="tooltip" id="tip" hidden></div>
   </div>
 
   <section class="timeline" aria-label="Story timeline">
+    <div class="tl-head"><span class="lbl">Timeline</span> <span id="tl-state"></span> <span class="small muted tl-hint">Drag or press ▶ to step through the story, Year by Year.</span></div>
     <div class="tl-btns">
       <button type="button" id="tl-first" aria-label="First event">⏮</button>
       <button type="button" id="tl-prev" aria-label="Previous event">◀</button>
       <button type="button" id="tl-play" class="play" aria-label="Play the story">▶</button>
       <button type="button" id="tl-next" aria-label="Next event">▶︎|</button>
+      <button type="button" id="tl-imm" class="imm-btn" title="Watch the story full screen, the map moving to each event">⛶ Immersive</button>
     </div>
     <div class="tl-track">
       <label class="lbl" for="scrub" style="position:absolute;left:-9999px">Story year</label>
