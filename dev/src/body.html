@@ -73,8 +73,12 @@
       <div class="rv-tray" id="rv-tray"></div>
     </div>
     <aside class="fs-story" id="fs-story" aria-label="The story">
-      <div class="fs-head"><span class="lbl" id="fs-label">The story</span><button type="button" class="btn" id="fs-story-hide">Hide</button></div>
+      <div class="fs-head"><span class="lbl" id="fs-label">The story</span><span class="fs-head-btns"><button type="button" class="btn" id="fs-list" aria-pressed="false" title="See every entry and jump to any of them">☰ All entries</button><button type="button" class="btn" id="fs-story-hide">Hide</button></span></div>
       <div class="fs-body" id="fs-now" aria-live="polite"></div>
+      <div class="fs-scrub" id="fs-scrub-box">
+        <input type="range" id="fs-scrub" min="0" max="0" value="0" step="1" aria-label="Move through the story">
+        <div class="fs-ticks" id="fs-ticks"></div>
+      </div>
       <div class="fs-nav">
         <button type="button" id="fs-prev" aria-label="Previous">◀</button>
         <button type="button" id="fs-play" class="play" aria-label="Play the story">▶</button>
@@ -90,8 +94,10 @@
       <button type="button" id="imm-play" class="play" aria-label="Pause">❚❚</button>
       <button type="button" id="imm-next" aria-label="Next event">▶︎|</button>
       <span id="imm-count"></span>
+      <label class="imm-where"><span class="vh">Show</span><select id="imm-where" aria-label="Follow the whole map or stay in one region"></select></label>
       <button type="button" id="imm-exit" class="imm-x">Exit ✕</button>
     </div>
+    <div class="pin-ed" id="pin-ed" role="dialog" aria-label="Edit key event" hidden></div>
     <div class="tooltip" id="tip" hidden></div>
   </div>
 

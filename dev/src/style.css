@@ -501,3 +501,65 @@ body.saving .side .pane button, body.saving .pop button { opacity: .55; cursor: 
   .imm-bar button { min-width: 38px; height: 36px; }
   .fe h3 { font-size: 21px; } .fe p { font-size: 15.5px; } .fe .meta { font-size: 13px; }
 }
+
+/* ---------- December: legend wrapping, full-screen story browser, region immersive, NST Lead key event editing ---------- */
+.legend .row.wrap { grid-column: 1 / -1; white-space: normal; flex-wrap: wrap; overflow-wrap: anywhere; min-width: 0; }
+.legend .lg-danger { gap: 3px 8px; }
+.legend .lg-danger .lbl-d { flex-basis: 100%; }
+.legend .lg-danger .dk { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.legend .lg-danger .dk i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.vh { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.fs-head-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+#fs-list.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.fs-body.listing { -webkit-mask-image: none; mask-image: none; padding-top: 10px; }
+.fs-years { position: sticky; top: -10px; z-index: 1; display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 0; margin-top: -10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.fs-years .chip { font-size: 13px; padding: 3px 11px; }
+.fs-years .chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.fs-ygrp { margin-top: 14px; }
+.fs-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.fs-li { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; text-align: left; background: none; border: 1px solid transparent; border-left: 3px solid var(--line); border-radius: 6px; padding: 6px 10px; color: var(--ink); cursor: pointer; min-width: 0; }
+.fs-li b { font-family: var(--f-display); font-weight: 400; font-size: 18px; line-height: 1.2; overflow-wrap: anywhere; }
+.fs-li small { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.fs-li:hover { background: var(--panel-2); border-left-color: var(--accent); }
+.fs-li.later { opacity: .7; }
+.fs-li.on { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border-color: var(--accent); border-left-width: 3px; opacity: 1; }
+.fs-scrub { padding: 10px 22px 0; border-top: 1px solid var(--line); }
+.fs-scrub[hidden] { display: none; }
+#fs-scrub { width: 100%; accent-color: var(--accent); margin: 0; }
+.fs-ticks { position: relative; height: 18px; margin: 2px 9px 0; }
+.fs-ticks button { position: absolute; transform: translateX(-10%); top: 0; border: 0; background: none; padding: 0 2px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; cursor: pointer; }
+.fs-ticks button:first-child { transform: none; }
+.fs-ticks button.on { color: var(--ink); font-weight: 700; }
+.fs-scrub + .fs-nav { border-top: 0; }
+.fs-nav #fs-count { min-width: 0; }
+.imm-where { display: flex; align-items: center; }
+.imm-where select { height: 40px; max-width: 220px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-2); color: var(--ink); padding: 0 10px; font: inherit; font-size: 14px; }
+.mapwrap.imm-region > .rview { right: 0 !important; bottom: 0 !important; }
+.mapwrap.imm-region .rv-bar, .mapwrap.imm-region .rv-tray, .mapwrap.imm-region .rview .map-ctrl, .mapwrap.imm-region .rv-notice, .mapwrap.imm-region .rv-hint { display: none !important; }
+.mapwrap.imm-region .rv-stage { flex: 1; aspect-ratio: auto; }
+@media (max-width: 700px) {
+  .imm-bar { flex-wrap: wrap; justify-content: center; border-radius: 18px; width: min(370px, calc(100% - 20px)); box-sizing: border-box; }
+  .imm-where { flex: 1 1 150px; }
+  .imm-where select { width: 100%; max-width: none; height: 36px; }
+  .imm-card { bottom: 120px; max-height: calc(100% - 140px); }
+}
+.mk.dragging { cursor: grabbing; filter: drop-shadow(0 4px 6px rgb(0 0 0 / .45)); }
+.mk.dragging, .mk.dragging * { pointer-events: none; }
+#rmap .site.drop .site-dot { stroke: var(--accent); stroke-width: 3px; fill: var(--accent); }
+.pin-ed { position: absolute; z-index: 12; width: min(340px, calc(100% - 20px)); background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; padding: 10px 12px 12px; box-shadow: 0 10px 30px rgb(0 0 0 / .3); display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.pin-ed[hidden] { display: none; }
+.pin-ed .pe-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+.pin-ed .pe-head .btn { padding: 2px 8px; }
+.pin-ed input, .pin-ed textarea { width: 100%; box-sizing: border-box; font: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: var(--panel-2); color: var(--ink); resize: vertical; }
+.pin-ed .lbl { margin-top: 4px; }
+.pin-ed .btnrow { margin-top: 6px; }
+.pin-ed .note { overflow-wrap: anywhere; }
+/* The timeline's buttons and slider share a row while there is room; in a narrow panel the slider drops to its own row instead of being squeezed out of the box. */
+.timeline { display: flex; flex-wrap: wrap; align-items: center; }
+.timeline .tl-head, .timeline .tl-now { flex: 1 1 100%; }
+.tl-btns { flex: 0 1 auto; flex-wrap: wrap; }
+.tl-track { flex: 1 1 260px; }
+/* When the header buttons wrap onto their own line, the sign-in and embed box hangs from the header's right edge, so it stays on screen. */
+header.top { position: relative; }
+header.top .head-tools { position: static; }
+header.top .pop { right: 0; left: auto; width: min(360px, calc(100vw - 20px)); }

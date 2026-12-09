@@ -199,7 +199,7 @@ function fadeLine(x) { return expired(x) && VIS_RANK[S.layer] >= 1 ? `<div class
 function markTip(mid) {
   const st = currentState(), id = findMark(st, mid); if (!id) return "";
   const m = st[id].marks[mid];
-  return `<h4>${esc(markName(m))}</h4><div class="sub">${esc(MARKS[m.icon]?.name || "Key event")} · ${esc(R[id].name)}${m.site ? ", " + esc(siteName(id, m.site)) : ""}</div>${m.note ? `<div>${esc(m.note)}</div>` : ""}${worksBar(m)}${backstageBox(m.backstage)}${fadeLine(m)}${sinceLine(lastChange(c => c.type === "mark" && c.mid === mid))}`;
+  return `<h4>${esc(markName(m))}</h4><div class="sub">${esc(MARKS[m.icon]?.name || "Key event")} · ${esc(R[id].name)}${m.site ? ", " + esc(siteName(id, m.site)) : ""}</div>${m.note ? `<div>${esc(m.note)}</div>` : ""}${worksBar(m)}${backstageBox(m.backstage)}${fadeLine(m)}${sinceLine(lastChange(c => c.type === "mark" && c.mid === mid))}${canPinEdit() && RV.id ? `<div class="muted small" style="margin-top:6px">NST Lead: drag to move it, click to change its words.</div>` : ""}`;
 }
 function siteTip(region, sid) {
   const here = currentState()[region], s = sitesFor(region, true).find(x => x.id === sid); if (!s) return "";
@@ -366,7 +366,7 @@ function openRegion(id, animate = true) {
 function closeRegion() {
   if (!RV.id) return;
   const id = RV.id;
-  RV.id = null; S.siteEdit = false; S.pendingSite = null; S.site = null; S.placing = null;
+  RV.id = null; S.siteEdit = false; S.pendingSite = null; S.site = null; S.placing = null; pinEdClose();
   $("rview").hidden = true; $("mapwrap").classList.remove("rv-open"); tip.hidden = true;
   if (RV.back) { const b = RV.back; RV.back = null; if (reduced) { S.vb = b; applyVB(); } else animateVB(b, 420); }
   S.selected = id; renderSide(); syncURL(); renderFsStory();
@@ -538,6 +538,13 @@ const rptrs = new Map();
 rsvg.addEventListener("pointerdown", e => {
   rptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (rptrs.size === 2) { rdrag = { mode: "pinch", d: pinchDist(rptrs) }; rsvg.setPointerCapture(e.pointerId); tip.hidden = true; return; }
+  const pin = e.target.closest(".mk[data-mid]");
+  if (!pin && PIN.mid) pinEdClose();
+  if (pin && canPinEdit() && !S.placing && e.button === 0) {
+    const m = /translate\(([-\d.e]+),([-\d.e]+)\)\s*(scale\([^)]*\))?/.exec(pin.getAttribute("transform") || "");
+    rdrag = { mode: "mark", mid: pin.dataset.mid, el: pin, sx: e.clientX, sy: e.clientY, scale: m?.[3] || "", moved: false, target: e.target };
+    rsvg.setPointerCapture(e.pointerId); tip.hidden = true; return;
+  }
   const site = e.target.closest(".site:not(.pending)");
   if (S.siteEdit && !S.placing && site && canEditRegion(RV.id)) { rdrag = { mode: "site", id: site.dataset.site, el: site, moved: false }; rsvg.setPointerCapture(e.pointerId); return; }
   rdrag = { mode: "pan", sx: e.clientX, sy: e.clientY, vb: { ...RV.vb }, moved: false, target: e.target, e };
@@ -552,6 +559,18 @@ rsvg.addEventListener("pointermove", e => {
     rdrag.moved = true; rsvg.classList.add("panning"); tip.hidden = true;
     const k = Math.max(RV.vb.w / rsvg.clientWidth, RV.vb.h / rsvg.clientHeight); RV.vb.x = rdrag.vb.x - dx * k; RV.vb.y = rdrag.vb.y - dy * k; applyRVB(); return;
   }
+  if (rdrag && rdrag.mode === "mark") {
+    if (!rdrag.moved && Math.hypot(e.clientX - rdrag.sx, e.clientY - rdrag.sy) < 5) return;
+    const p = svgPoint(e, rsvg), v = RV.view;
+    if (!rdrag.moved) { rdrag.moved = true; rdrag.el.classList.add("dragging"); rdrag.el.parentNode.appendChild(rdrag.el); pinEdClose(); }
+    rdrag.x = Math.max(0, Math.min(1, (p.x - v.x) / v.w)); rdrag.y = Math.max(0, Math.min(1, (p.y - v.y) / v.h));
+    rdrag.el.setAttribute("transform", `translate(${p.x},${p.y}) ${rdrag.scale}`);
+    // Over a place, the pin snaps to it when dropped.
+    const under = document.elementsFromPoint(e.clientX, e.clientY).map(n => n.closest?.(".site:not(.pending)")).find(Boolean);
+    rsvg.querySelectorAll(".site.drop").forEach(n => n !== under && n.classList.remove("drop"));
+    if (under) under.classList.add("drop");
+    rdrag.site = under ? under.dataset.site : ""; return;
+  }
   if (rdrag && rdrag.mode === "site") {
     const p = svgPoint(e, rsvg), v = RV.view; rdrag.moved = true;
     rdrag.x = Math.max(0, Math.min(1, (p.x - v.x) / v.w)); rdrag.y = Math.max(0, Math.min(1, (p.y - v.y) / v.h));
@@ -561,11 +580,16 @@ rsvg.addEventListener("pointermove", e => {
   if (!info) { tip.hidden = true; return; }
   showTip(info.kind === "tok" ? tokenTip(info.evil, RV.id, info.site) : info.kind === "thr" ? threatTip(info.tid) : info.kind === "mark" ? markTip(info.mid) : siteTip(RV.id, info.site), e);
 });
-rsvg.addEventListener("pointercancel", e => { rptrs.delete(e.pointerId); rdrag = null; rsvg.classList.remove("panning"); });
+rsvg.addEventListener("pointercancel", e => { rptrs.delete(e.pointerId); const was = rdrag; rdrag = null; rsvg.classList.remove("panning"); if (was && was.mode === "mark" && was.moved) renderRegionView({ fresh: false }); });
 rsvg.addEventListener("pointerup", async e => {
   rptrs.delete(e.pointerId);
   const d = rdrag; rdrag = null; rsvg.classList.remove("panning");
   if (!d || d.mode === "pinch") return;
+  if (d.mode === "mark") {
+    if (d.moved) { d.el.classList.remove("dragging"); rsvg.querySelectorAll(".site.drop").forEach(n => n.classList.remove("drop")); await moveMarkTo(d.mid, d.site, d.x, d.y); }
+    else pinEdOpen(d.mid, e);
+    return;
+  }
   if (d.mode === "site") {
     if (d.moved) await saveSite({ id: d.id, region: RV.id, x: +d.x.toFixed(4), y: +d.y.toFixed(4) });
     S.site = d.id; renderRegionView({ fresh: false }); renderSide(); return;
@@ -665,8 +689,8 @@ function renderLegend() {
     `<div class="row"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><defs><pattern id="lg-siege" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="var(--bad)" fill-opacity=".15"/><line x1="0" y1="0" x2="0" y2="5" stroke="var(--bad)" stroke-width="2"/></pattern></defs><rect x="1" y="1" width="14" height="14" rx="2" fill="url(#lg-siege)" stroke="var(--bad)" stroke-width="1.5"/></svg> Besieged</div>` +
     `<div class="row"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="14" height="14" rx="2" class="blackout"/></svg> Fallen</div>` +
     `<div class="row"><svg width="30" height="14" viewBox="0 0 30 14" aria-hidden="true"><rect x="0" y="0" width="30" height="14" rx="7" fill="var(--accent)"/></svg> Next event</div>` +
-    `<div class="row" style="grid-column:1/-1"><span class="dkey">${DANGER.map(x => `<i title="${x.name}: ${esc(x.feel)}" style="background:${x.color}"></i>`).join("")}</span> Danger: ${DANGER.map(x => x.name.toLowerCase()).join(", ")}</div>` +
-    `<div class="row muted" style="grid-column:1/-1">Numbers are Power Scale tiers. Double-click a region to zoom in.</div>`;
+    `<div class="row wrap lg-danger"><span class="lbl-d">Danger on towns</span>${DANGER.map(x => `<span class="dk" title="${esc(x.feel)}"><i style="background:${x.color}"></i>${x.name}</span>`).join("")}</div>` +
+    `<div class="row wrap muted">Numbers are Power Scale tiers. Double-click a region to zoom in.</div>`;
 }
 
 /* ---------- Side panel ---------- */
@@ -760,7 +784,7 @@ function threatRows(list, regionId, editing) {
 }
 function markRows(list, regionId, editing) {
   if (!list.length) return "";
-  return `<div class="thrlist">${list.map(m => `<div class="thrrow">${pinSwatch(m, 20)}<div class="t">${esc(markName(m))}<small>${esc(MARKS[m.icon]?.name || "Key event")}${m.site ? " · " + esc(siteName(regionId, m.site)) : !hasXY(m) ? " · region-wide" : ""}${m.note ? " · " + esc(m.note) : ""}</small>${worksBar(m)}</div>${editing ? `<span class="acts"><button type="button" class="btn" data-mkchg="${m.mid}">Change</button><button type="button" class="btn" data-mkgone="${m.mid}">Clear</button></span>` : ""}</div>`).join("")}</div>`;
+  return `<div class="thrlist">${list.map(m => `<div class="thrrow">${pinSwatch(m, 20)}<div class="t">${esc(markName(m))}<small>${esc(MARKS[m.icon]?.name || "Key event")}${m.site ? " · " + esc(siteName(regionId, m.site)) : !hasXY(m) ? " · region-wide" : ""}${m.note ? " · " + esc(m.note) : ""}</small>${worksBar(m)}</div>${editing ? `<span class="acts"><button type="button" class="btn" data-mkchg="${m.mid}">Change</button><button type="button" class="btn" data-mkgone="${m.mid}">Clear</button></span>` : canPinEdit() ? `<span class="acts"><button type="button" class="btn" data-pined="${m.mid}" title="Change the words in place, without a new story entry">Edit words</button></span>` : ""}</div>`).join("")}</div>`;
 }
 /* Click-to-open blocks in the Region tab. Which ones are open is remembered across redraws and visits. */
 try { S.acc = JSON.parse(localStorage.getItem("alwm.acc") || "{}"); } catch (e) { S.acc = {}; }
@@ -1188,31 +1212,150 @@ async function saveSetting(key, value, done) {
   catch (e) { S.settings[key] = before; applyRegionInfo(); renderMap({ fresh: false }); renderChrome(); toast("Couldn't save: " + (e?.message || "try again")); }
 }
 
+/* ---------- NST Lead: move key events and change their words straight on the region map ----------
+   No new story entry is made. The change goes into the entry that set what is on screen:
+   the position into the entry that last placed the key event, each piece of text into the entry that last wrote it. */
+const canPinEdit = () => isLead() && !IMM.on && !(S.draft && S.draft.changes.length);
+/* The newest mark change for this key event, up to the entry on screen, that passes the test. */
+function markSource(mid, test) {
+  for (let i = Math.min(S.idx, EV.length - 1); i >= 0; i--) {
+    const cs = EV[i].changes || [];
+    let last = -1;
+    for (let k = cs.length - 1; k >= 0; k--) { const c = cs[k]; if (c.type !== "mark" || c.mid !== mid || c.remove) continue; if (last < 0) last = k; if (test(c)) return { ev: EV[i], k }; }
+    // Stop where the key event first appeared (or came back after fading): anything older no longer shows.
+    if (last >= 0 && !findMark(expireBefore(prevStateOf(i), turnKey(EV[i])), mid)) return { ev: EV[i], k: last };
+  }
+  return null;
+}
+const has = v => v !== undefined && v !== null;
+/* Saves edited copies of whole entries, one after another, the same way the Story log does. */
+async function saveEntryEdits(edits) {
+  for (const { ev, changes } of edits) {
+    const { updatedBy, updatedAt, ...rest } = ev;
+    await Store.saveEvent(clean({ ...rest, changes, updatedBy: Store.me.name || "", updatedAt: new Date().toISOString() }), { base: ev.updatedAt || "" });
+  }
+}
+function editFailed(e) { const who = clashOf(e); toast(who ? `${who} changed that entry a moment ago. Have another look and try again.` : "Couldn't save: " + (e?.message || "try again")); }
+async function moveMarkTo(mid, site, x, y) {
+  if (Store.busy) { toast("Saving… one moment", true); renderRegionView({ fresh: false }); return; }
+  const src = markSource(mid, c => !!c.site || has(c.x) && c.x !== "" || !!c.wide);
+  if (!src) { toast("Couldn't find the entry that placed this key event"); renderRegionView({ fresh: false }); return; }
+  const changes = clean(src.ev.changes), c = changes[src.k];
+  if (site) { c.site = site; delete c.x; delete c.y; } else { delete c.site; c.x = +x.toFixed(4); c.y = +y.toFixed(4); }
+  delete c.wide;
+  try { await saveEntryEdits([{ ev: src.ev, changes }]); toast(`Moved. Saved in "${src.ev.title || "an untitled entry"}"`); }
+  catch (e) { editFailed(e); }
+  renderRegionView({ fresh: false }); renderSide();
+}
+const PIN = { mid: null };
+function pinEdClose() { const b = $("pin-ed"); if (b) b.hidden = true; PIN.mid = null; }
+function pinEdOpen(mid, e) {
+  const st = currentState(), rid = findMark(st, mid); if (!rid || !canPinEdit()) return;
+  const m = st[rid].marks[mid], box = $("pin-ed"), wrap = $("mapwrap").getBoundingClientRect();
+  const src = { label: markSource(mid, c => has(c.label)), note: markSource(mid, c => has(c.note)), backstage: markSource(mid, c => has(c.backstage)), any: markSource(mid, () => true) };
+  const where = [...new Set(["label", "note", "backstage"].map(k => (src[k] || src.any)?.ev).filter(Boolean))];
+  PIN.mid = mid; PIN.src = src; PIN.was = { label: m.label || "", note: m.note || "", backstage: m.backstage || "" };
+  box.innerHTML = `<div class="pe-head"><b>Edit key event</b><button type="button" class="btn" id="pe-x" aria-label="Close">✕</button></div>
+    <label class="lbl" for="pe-label">Name</label><input id="pe-label" maxlength="80" value="${esc(m.label || "")}" placeholder="${esc(MARKS[m.icon]?.name || "Key event")}">
+    <label class="lbl" for="pe-note">What players read</label><textarea id="pe-note" rows="3">${esc(m.note || "")}</textarea>
+    <label class="lbl" for="pe-back">Behind the curtain <span class="muted">(story team and NST only)</span></label><textarea id="pe-back" rows="2">${esc(m.backstage || "")}</textarea>
+    <div class="btnrow"><button type="button" class="btn primary" id="pe-save">Save</button><button type="button" class="btn" id="pe-cancel">Cancel</button></div>
+    <div class="note">Saves into ${where.length === 1 ? `the entry "${esc(where[0].title || "Untitled")}" (${esc(turnName(turnKey(where[0])))})` : `the entries that last set each part: ${where.map(w => `"${esc(w.title || "Untitled")}"`).join(", ")}`}. No new story entry is made. Drag the pin on the map to move it.</div>`;
+  box.hidden = false;
+  const bw = box.offsetWidth, bh = box.offsetHeight;
+  let left = e ? e.clientX - wrap.left + 16 : (wrap.width - bw) / 2, top = e ? e.clientY - wrap.top - bh / 2 : (wrap.height - bh) / 3;
+  if (left + bw > wrap.width - 10) left = e ? e.clientX - wrap.left - bw - 16 : wrap.width - bw - 10;
+  box.style.left = Math.max(10, left) + "px"; box.style.top = Math.max(10, Math.min(wrap.height - bh - 10, top)) + "px";
+  setTimeout(() => $("pe-label")?.focus(), 0);
+}
+async function pinEdSave() {
+  const mid = PIN.mid; if (!mid) return;
+  if (Store.busy) { toast("Saving… one moment", true); return; }
+  const now = { label: $("pe-label").value.trim(), note: $("pe-note").value.trim(), backstage: $("pe-back").value.trim() };
+  const edits = new Map();
+  for (const k of ["label", "note", "backstage"]) {
+    if (now[k] === PIN.was[k]) continue;
+    const src = PIN.src[k] || PIN.src.any; if (!src) continue;
+    if (!edits.has(src.ev)) edits.set(src.ev, clean(src.ev.changes));
+    edits.get(src.ev)[src.k][k] = now[k];
+  }
+  pinEdClose();
+  if (!edits.size) return;
+  try { await saveEntryEdits([...edits].map(([ev, changes]) => ({ ev, changes }))); toast("Key event saved"); }
+  catch (e) { editFailed(e); }
+  renderRegionView({ fresh: false }); renderSide();
+}
+$("pin-ed").addEventListener("click", e => {
+  const t = e.target.closest("button"); if (!t) return;
+  if (t.id === "pe-save") pinEdSave(); else if (t.id === "pe-x" || t.id === "pe-cancel") pinEdClose();
+});
+$("pin-ed").addEventListener("keydown", e => {
+  if (e.key === "Escape") { e.stopPropagation(); pinEdClose(); }
+  else if (e.key === "Enter" && e.target.id === "pe-label") { e.preventDefault(); pinEdSave(); }
+});
+
 /* ---------- Full screen: the story beside the map ----------
    Only the narrative (year, title, when, chapter and summary), which is what players come for.
    On the whole map it follows the whole story; in a region it follows that region's own beats. */
 S.fsStoryOff = false; try { S.fsStoryOff = localStorage.getItem("alwm.fsStory") === "off"; } catch (e) {}
 const FS_FEED = 4;
 let fsLast = null;
+S.fsList = false;
+/* The entries the full-screen panel moves through: the whole story, or the open region's own beats. */
+function fsPool() { return RV.id && R[RV.id] ? regionSteps(RV.id) : EV.map((_, i) => i); }
+function fsEntry(i, k, isNew) {
+  const e = EV[i], ch = e.chapter && R[e.chapter] ? R[e.chapter].name : "National";
+  return `<article class="fe f${k}${k === 0 && isNew ? " in" : ""}"><h3>${esc(e.title || "Untitled event")}</h3><div class="meta">${esc(e.when || "")}${e.when ? " · " : ""}${esc(ch)}${e.example ? ` <span class="pill ex">Demo</span>` : ""}</div>${e.summary ? `<p>${esc(e.summary)}</p>` : ""}</article>`;
+}
+/* Every entry at once, grouped by Year, so a long story can be scanned and any entry opened with one click. */
+function fsListHTML(pool, at) {
+  const years = [];
+  pool.forEach(i => { const k = turnKey(EV[i]), y = years[years.length - 1]; if (y && y.key === k) y.items.push(i); else years.push({ key: k, items: [i] }); });
+  const jump = years.length > 1 ? `<div class="fs-years">${years.map(y => `<button type="button" class="chip${at != null && turnKey(EV[at]) === y.key ? " on" : ""}" data-fsjump="${y.items[0]}" title="Go to the first entry of ${esc(turnName(y.key))}">${esc(shortYear(y.key))}</button>`).join("")}</div>` : "";
+  return jump + years.map(y => `<div class="fs-ygrp"><div class="lbl fs-year">${esc(turnName(y.key))} <span class="muted">· ${y.items.length} ${y.items.length === 1 ? "entry" : "entries"}</span></div><ol class="fs-list">${y.items.map(i => {
+    const e = EV[i], ch = e.chapter && R[e.chapter] ? R[e.chapter].name : "National";
+    return `<li><button type="button" class="fs-li${i === at ? " on" : ""}${i > (at ?? -1) ? " later" : ""}" data-fsjump="${i}"${i === at ? ` aria-current="true"` : ""}><b>${esc(e.title || "Untitled event")}</b><small>${esc(e.when || "")}${e.when ? " · " : ""}${esc(ch)}</small></button></li>`;
+  }).join("")}</ol></div>`).join("");
+}
 function renderFsStory() {
   const box = $("fs-now"); if (!box) return;
   const region = RV.id && R[RV.id] ? R[RV.id] : null;
-  const steps = region ? regionSteps(region.id) : null;
+  const steps = region ? regionSteps(region.id) : null, pool = fsPool();
   const at = steps ? steps.filter(i => i <= S.idx).pop() : S.idx;
   const ev = at != null ? EV[at] : null;
   $("fs-label").textContent = region ? `${region.name}'s story` : "The story";
-  if (!ev) { box.innerHTML = `<p class="muted">${region ? "Nothing has happened here yet." : "No story events yet."}</p>`; fsLast = null; }
+  $("fs-list").setAttribute("aria-pressed", String(S.fsList)); $("fs-list").classList.toggle("on", S.fsList);
+  $("fs-list").textContent = S.fsList ? "✕ Close list" : "☰ All entries";
+  if (S.fsList && pool.length) {
+    const keep = box.scrollTop, same = box.dataset.mode === "list" && box.dataset.pool === pool.join(",");
+    box.innerHTML = fsListHTML(pool, at); box.dataset.mode = "list"; box.dataset.pool = pool.join(",");
+    box.classList.add("listing");
+    const on = box.querySelector(".fs-li.on");
+    if (same) box.scrollTop = keep;
+    if (on) { const b = box.getBoundingClientRect(), r = on.getBoundingClientRect(); if (!same || r.top < b.top + 40 || r.bottom > b.bottom - 20) box.scrollTop += r.top - b.top - b.height / 3; }
+    fsLast = at;
+  } else if (!ev) { box.classList.remove("listing"); box.dataset.mode = ""; box.innerHTML = `<p class="muted">${region ? "Nothing has happened here yet." : "No story events yet."}</p>`; fsLast = null; }
   else {
+    box.classList.remove("listing"); box.dataset.mode = "";
     // A running feed: the newest entry on top, earlier ones in this Year pushed down and fading out.
-    const tk = turnKey(ev), pool = (steps || EV.map((_, i) => i)).filter(i => i <= at && turnKey(EV[i]) === tk);
-    const list = pool.slice(-FS_FEED).reverse();
+    const tk = turnKey(ev), list = pool.filter(i => i <= at && turnKey(EV[i]) === tk).slice(-FS_FEED).reverse();
     const isNew = fsLast != null && at > fsLast && turnKey(EV[fsLast]) === tk;
-    box.innerHTML = `<div class="lbl fs-year">${esc(turnName(tk))}</div><div class="fs-feed">${list.map((i, k) => {
-      const e = EV[i], ch = e.chapter && R[e.chapter] ? R[e.chapter].name : "National";
-      return `<article class="fe f${k}${k === 0 && isNew ? " in" : ""}"><h3>${esc(e.title || "Untitled event")}</h3><div class="meta">${esc(e.when || "")}${e.when ? " · " : ""}${esc(ch)}${e.example ? ` <span class="pill ex">Demo</span>` : ""}</div>${e.summary ? `<p>${esc(e.summary)}</p>` : ""}</article>`;
-    }).join("")}</div>`;
+    box.innerHTML = `<div class="lbl fs-year">${esc(turnName(tk))}</div><div class="fs-feed">${list.map((i, k) => fsEntry(i, k, isNew)).join("")}</div>`;
     box.scrollTop = 0; fsLast = at;
   }
+  // The slider covers the same entries as the list, with a mark where each Year starts.
+  const sc = $("fs-scrub"), pos = at == null ? 0 : pool.indexOf(at);
+  $("fs-scrub-box").hidden = pool.length < 2;
+  sc.max = Math.max(0, pool.length - 1); sc.value = Math.max(0, pos);
+  const tk = $("fs-ticks"); tk.innerHTML = "";
+  const pc = k => (k / Math.max(1, pool.length - 1) * 100) + "%";
+  let lastKey = null, lastAt = -1;
+  pool.forEach((i, k) => {
+    const key = turnKey(EV[i]); if (key === lastKey) return; lastKey = key;
+    const f = k / Math.max(1, pool.length - 1); if (lastAt >= 0 && f - lastAt < .1) return; lastAt = f; // too close to the last label to read
+    const b = document.createElement("button"); b.type = "button"; b.textContent = shortYear(key); b.title = turnName(key);
+    b.style.left = pc(k); b.dataset.fsjump = i; if (ev && turnKey(ev) === key) b.className = "on"; tk.appendChild(b);
+  });
   if (steps) {
     const prev = steps.filter(i => i < S.idx).pop(), next = steps.find(i => i > S.idx);
     $("fs-prev").disabled = prev == null; $("fs-next").disabled = next == null; $("fs-play").hidden = true;
@@ -1229,11 +1372,17 @@ function fsStep(d) {
   if (RV.id) { const steps = regionSteps(RV.id), to = d > 0 ? steps.find(i => i > S.idx) : steps.filter(i => i < S.idx).pop(); if (to != null) goTo(to, false); }
   else stepTurn(d);
 }
+function fsJump(i) { stop(); if (S.draft && !S.draft.changes.length) S.draft = null; if (S.draft) { toast("Finish or discard the draft first"); return; } goTo(i, false); }
 $("fs-prev").onclick = () => fsStep(-1);
 $("fs-next").onclick = () => fsStep(1);
 $("fs-play").onclick = () => { S.playing ? stop() : play(); renderFsStory(); };
+$("fs-list").onclick = () => { S.fsList = !S.fsList; renderFsStory(); };
+$("fs-scrub").addEventListener("input", e => { const pool = fsPool(), i = pool[+e.target.value]; if (i != null && i !== S.idx) fsJump(i); });
+$("fs-story").addEventListener("click", e => { const b = e.target.closest("[data-fsjump]"); if (b) fsJump(+b.dataset.fsjump); });
 /* ---------- Immersive story: the map fills the screen and glides to each event in turn ---------- */
-const IMM = { on: false, playing: false, timer: null, ownFS: false, i: 0 };
+const IMM = { on: false, playing: false, timer: null, ownFS: false, i: 0, region: null };
+/* What immersive plays: every entry on the whole map, or one region's own beats on that region's map. */
+function immSeq() { return IMM.region ? regionSteps(IMM.region) : EV.map((_, i) => i); }
 /* The view for one event: the regions it touches (including where an advance came from), at about half the
    whole map, so arrows from neighbouring regions stay in frame. National events with no region show everything. */
 function immView(ev) {
@@ -1250,61 +1399,128 @@ function immView(ev) {
   // Sit the event a little above centre, clear of the caption card at the bottom.
   return { x: cx - w / 2, y: cy - h * .4, w, h };
 }
-function immCard(ev, i) {
-  const ch = ev.chapter && R[ev.chapter] ? R[ev.chapter].name : "National";
-  const last = i >= EV.length - 1;
-  $("imm-card").innerHTML = `<div class="lbl">${esc(turnName(turnKey(ev)))}</div><h2>${esc(ev.title || "Untitled event")}</h2><div class="meta">${esc(ev.when || "")}${ev.when ? " · " : ""}${esc(ch)}</div>${ev.summary ? `<p>${esc(ev.summary)}</p>` : ""}${last && !IMM.playing ? `<div class="imm-end">That's the story so far.</div>` : ""}`;
+/* Staying in one region: its own map, moving in on the places each beat touches. */
+function immRegionView(i) {
+  const id = IMM.region, v = RV.view, ev = EV[i], here = STATES[i]?.[id];
+  const box = rsvg.getBoundingClientRect(), ar = box.width ? box.height / box.width : v.h / v.w;
+  // The region's map fills the screen edge to edge (a tall phone screen crops the sides rather than showing sea).
+  const fullW = Math.min(v.w, v.h / ar), whole = { x: v.x + (v.w - fullW) / 2, y: v.y + (v.h - fullW * ar) / 2, w: fullW, h: fullW * ar };
+  if (!here || !ev) return whole;
+  const sites = Object.fromEntries(sitesFor(id).map(x => [x.id, x])), pts = [];
+  const addSite = sid => { if (sid && sites[sid]) pts.push(siteXY(v, sites[sid])); };
+  for (const c of ev.changes || []) {
+    if (c.region !== id && c.to !== id && c.from !== id) continue;
+    if (c.type === "mark" && here.marks[c.mid]) { const m = here.marks[c.mid]; if (m.site) addSite(m.site); else if (hasXY(m)) pts.push([v.x + m.x * v.w, v.y + m.y * v.h]); }
+    else if (c.type === "threat" && here.threats[c.tid]) addSite(here.threats[c.tid].site);
+    else { addSite(c.site); if (c.to === id) addSite(c.toSite); if (c.from === id) addSite(c.fromSite); }
+  }
+  if (!pts.length) return whole;
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  pts.forEach(([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); });
+  const pad = v.w * .22;
+  let w = Math.max(fullW * .55, x1 - x0 + pad, (y1 - y0 + pad) / ar); w = Math.min(w, fullW);
+  const h = w * ar, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  // Keep the map art filling the screen: no sea showing past its edges.
+  const fit = (a, len, lo, span) => len >= span ? lo + (span - len) / 2 : Math.max(lo, Math.min(lo + span - len, a));
+  return { x: fit(cx - w / 2, w, v.x, v.w), y: fit(cy - h * .4, h, v.y, v.h), w, h };
+}
+function animateRVB(target, dur, done) {
+  const from = { ...RV.vb }, t0 = performance.now();
+  const step = now => {
+    if (!RV.id) return;
+    const t = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - t, 3);
+    for (const k of ["x", "y", "w", "h"]) RV.vb[k] = from[k] + (target[k] - from[k]) * e;
+    applyRVB();
+    if (t < 1) requestAnimationFrame(step); else done && done();
+  };
+  requestAnimationFrame(step);
+}
+function immCard(ev, k) {
+  const seq = immSeq(), ch = ev.chapter && R[ev.chapter] ? R[ev.chapter].name : "National";
+  const last = k >= seq.length - 1;
+  $("imm-card").innerHTML = `<div class="lbl">${esc(turnName(turnKey(ev)))}${IMM.region ? ` · ${esc(R[IMM.region].name)}` : ""}</div><h2>${esc(ev.title || "Untitled event")}</h2><div class="meta">${esc(ev.when || "")}${ev.when ? " · " : ""}${esc(ch)}</div>${ev.summary ? `<p>${esc(ev.summary)}</p>` : ""}${last && !IMM.playing ? `<div class="imm-end">${IMM.region ? `That's ${esc(R[IMM.region].name)}'s story so far.` : "That's the story so far."}</div>` : ""}`;
   $("imm-card").classList.remove("out");
-  $("imm-count").textContent = `${i + 1} of ${EV.length}`;
-  $("imm-prev").disabled = i <= 0; $("imm-next").disabled = last;
+  $("imm-count").textContent = IMM.region ? `Beat ${k + 1} of ${seq.length}` : `${k + 1} of ${seq.length}`;
+  $("imm-prev").disabled = k <= 0; $("imm-next").disabled = last;
   $("imm-play").textContent = IMM.playing ? "❚❚" : last ? "↻" : "▶";
   $("imm-play").setAttribute("aria-label", IMM.playing ? "Pause" : last ? "Watch again" : "Play");
 }
-function immShow(i) {
-  i = Math.max(0, Math.min(EV.length - 1, i)); IMM.i = i;
+/* k is a place in immSeq(): an entry number on the whole map, a beat number in a region. */
+function immShow(k) {
+  const seq = immSeq(); if (!seq.length) return;
+  k = Math.max(0, Math.min(seq.length - 1, k)); IMM.i = k;
   clearTimeout(IMM.timer);
-  const ev = EV[i], target = immView(ev);
+  const i = seq[k], ev = EV[i], inRegion = !!IMM.region && RV.id === IMM.region;
+  const target = inRegion ? immRegionView(i) : immView(ev);
   $("imm-card").classList.add("out");
   const done = () => {
-    if (!IMM.on || IMM.i !== i) return;
+    if (!IMM.on || IMM.i !== k) return;
     goTo(i, true);
-    if (IMM.playing && i >= EV.length - 1) IMM.playing = false;
-    immCard(ev, i);
-    if (IMM.playing) IMM.timer = setTimeout(() => immShow(i + 1), 2750 + Math.min(4500, (ev.summary || "").length * 22));
+    if (IMM.playing && k >= seq.length - 1) IMM.playing = false;
+    immCard(ev, k);
+    if (IMM.playing) IMM.timer = setTimeout(() => immShow(k + 1), 2750 + Math.min(4500, (ev.summary || "").length * 22));
   };
-  if (reduced) { S.vb = target; applyVB(); done(); } else animateVB(target, 1500, done);
+  if (inRegion) { if (reduced) { RV.vb = target; applyRVB(); done(); } else animateRVB(target, 1300, done); }
+  else if (reduced) { S.vb = target; applyVB(); done(); } else animateVB(target, 1500, done);
+}
+/* Where to begin: the start of the Year being viewed, or where the person stepped back to. */
+function immStart() {
+  const seq = immSeq(), t = TURNS[turnIndexOf(S.idx)];
+  const from = S.idx >= EV.length - 1 && t ? t.first : S.idx;
+  const k = seq.findIndex(i => i >= from);
+  return k < 0 ? Math.max(0, seq.length - 1) : k;
+}
+function immWhereOptions() {
+  const sel = $("imm-where"), opts = [`<option value="">Whole map</option>`];
+  REGIONS.filter(r => r.kind !== "sea").forEach(r => { const n = regionSteps(r.id).length; if (n) opts.push(`<option value="${r.id}">${esc(r.name)} only</option>`); });
+  sel.innerHTML = opts.join(""); sel.value = IMM.region || "";
+}
+function immSetRegion(id) {
+  IMM.region = id && R[id] && regionSteps(id).length ? id : null;
+  if (IMM.region) { if (RV.id !== IMM.region) { RV.back = null; openRegion(IMM.region, false); } }
+  else if (RV.id) { RV.back = null; closeRegion(); }
+  $("mapwrap").classList.toggle("imm-region", !!IMM.region);
+  immWhereOptions();
 }
 function immEnter() {
   if (!EV.length || IMM.on) return;
   if (S.draft && S.draft.changes.length) { toast("Finish or discard the draft to watch the story"); return; }
-  stop(); S.draft = null; tip.hidden = true; showTips(-1);
-  if (RV.id) { RV.back = null; closeRegion(); }
+  stop(); S.draft = null; tip.hidden = true; showTips(-1); pinEdClose();
   const w = $("mapwrap");
   IMM.on = true; IMM.playing = true; IMM.ownFS = !w.classList.contains("fs");
   if (IMM.ownFS) toggleFS();
+  // Opened from a region's map, it stays in that region. The picker on the bar switches to the whole map or another region.
+  immSetRegion(RV.id);
   w.classList.add("imm"); $("imm-card").hidden = false; $("imm-bar").hidden = false;
-  // From the start of the Year being viewed, or from where the person stepped back to.
-  const t = TURNS[turnIndexOf(S.idx)];
-  const start = S.idx >= EV.length - 1 && t ? t.first : S.idx;
-  requestAnimationFrame(() => immShow(start));
+  requestAnimationFrame(() => immShow(immStart()));
 }
 function immExit() {
   if (!IMM.on) return;
   IMM.on = false; IMM.playing = false; clearTimeout(IMM.timer);
-  const w = $("mapwrap"); w.classList.remove("imm"); $("imm-card").hidden = true; $("imm-bar").hidden = true;
+  const w = $("mapwrap"); w.classList.remove("imm", "imm-region"); $("imm-card").hidden = true; $("imm-bar").hidden = true;
   if (IMM.ownFS && w.classList.contains("fs")) toggleFS();
+  if (RV.id) { RV.vb = { x: RV.view.x, y: RV.view.y, w: RV.view.w, h: RV.view.h }; applyRVB(); renderRegionView({ fresh: false }); }
   S.vb = { x: 0, y: 0, w: W, h: H }; applyVB(); renderChrome();
 }
 function immToggle() {
-  if (IMM.playing) { IMM.playing = false; clearTimeout(IMM.timer); immCard(EV[IMM.i], IMM.i); return; }
+  if (IMM.playing) { IMM.playing = false; clearTimeout(IMM.timer); const seq = immSeq(); immCard(EV[seq[IMM.i]], IMM.i); return; }
   IMM.playing = true;
-  if (IMM.i >= EV.length - 1) { const t = TURNS[turnIndexOf(IMM.i)]; immShow(t ? t.first : 0); }
+  const seq = immSeq();
+  if (IMM.i >= seq.length - 1) { const t = TURNS[turnIndexOf(seq[IMM.i])], k = t ? seq.findIndex(i => i >= t.first) : 0; immShow(Math.max(0, k)); }
   else immShow(IMM.i + 1);
 }
 function immStep(d) { IMM.playing = false; immShow(IMM.i + d); }
 $("tl-imm").onclick = immEnter; $("fs-imm").onclick = immEnter;
 $("imm-exit").onclick = immExit; $("imm-play").onclick = immToggle;
 $("imm-prev").onclick = () => immStep(-1); $("imm-next").onclick = () => immStep(1);
+$("imm-where").addEventListener("change", e => {
+  if (!IMM.on) return;
+  clearTimeout(IMM.timer); IMM.playing = true;
+  immSetRegion(e.target.value);
+  if (!IMM.region) { S.vb = { x: 0, y: 0, w: W, h: H }; applyVB(); }
+  e.target.blur();
+  requestAnimationFrame(() => immShow(immStart()));
+});
 function setFsStory(off) { S.fsStoryOff = off; try { localStorage.setItem("alwm.fsStory", off ? "off" : "on"); } catch (e) {} $("mapwrap").classList.toggle("story-off", off); }
 $("fs-story-hide").onclick = () => setFsStory(true);
 $("fs-story-show").onclick = () => setFsStory(false);
@@ -1409,6 +1625,7 @@ document.addEventListener("click", async e => {
   if (d.thrchg) { editThreat(d.thrchg, false); return; }
   if (d.addmark !== undefined) { addMark(d.addmark); return; }
   if (d.mkchg) { editMark(d.mkchg, false); return; }
+  if (d.pined) { pinEdOpen(d.pined, null); return; }
   if (d.mkgone) { editMark(d.mkgone, true); return; }
   if (d.placemark !== undefined) { startPlacing(+d.placemark); return; }
   if (t.id === "fs" || t.id === "rz-fs") { toggleFS(); return; }
@@ -1494,6 +1711,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "Enter" && e.target.id === "code-in") { doSignIn(); return; }
   if (IMM.on) {
     if (e.key === "Escape") { immExit(); return; }
+    if (e.target.closest("select, input")) return;
     if (e.key === " ") { e.preventDefault(); immToggle(); return; }
     if (e.key === "ArrowRight") { immStep(1); return; }
     if (e.key === "ArrowLeft") { immStep(-1); return; }
@@ -1506,6 +1724,8 @@ document.addEventListener("keydown", e => {
     if (RV.id) { closeRegion(); return; }
   }
   if (e.target.closest("input, textarea, select")) return;
+  // In full screen the arrow keys step through the story, as the ◀ and ▶ buttons do.
+  if ($("mapwrap").classList.contains("fs") && !e.target.closest(".pin-ed") && (e.key === "ArrowRight" || e.key === "ArrowLeft") && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); fsStep(e.key === "ArrowRight" ? 1 : -1); return; }
   const town = e.target.closest?.(".citygrp");
   if (town && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); if (e.shiftKey || S.selected === town.dataset.region) openRegion(town.dataset.region); else { selectRegion(town.dataset.region); toast(`${R[town.dataset.region].name} selected. Press Enter again to open its map.`); } return; }
   if (e.key === "ArrowRight") { stop(); stepTurn(1); }
@@ -1675,7 +1895,7 @@ function startSheets() {
   let misses = 0, lastOk = new Date();
   const typing = () => !!document.activeElement?.closest?.(".side textarea, .side input:not([type=checkbox]):not([type=range]), #pop input, #pop textarea");
   setInterval(() => {
-    if (document.hidden || S.draft || S.placing || S.dispForm || S.calForm || S.reqForm || rdrag || drag || Store.busy || typing()) return;
+    if (document.hidden || S.draft || S.placing || S.dispForm || S.calForm || S.reqForm || rdrag || drag || Store.busy || typing() || !$("pin-ed").hidden) return;
     load().then(() => { misses = 0; lastOk = new Date(); }, () => { if (++misses >= 2) setSync(`The story sheet can't be reached. Showing the story as it was at ${lastOk.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`); });
   }, Math.max(15, CONFIG.pollSeconds) * 1000);
 }
